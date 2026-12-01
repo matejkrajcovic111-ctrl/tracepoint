@@ -5,6 +5,9 @@ name: check
 on:
   push:
   pull_request:
+# The runner is slower and shared: its results on the two speed checks vary, so they run on GitHub only.
+env:
+  TP_SKIP_SPEED_TESTS: '1'
 jobs:
   check:
     runs-on: host

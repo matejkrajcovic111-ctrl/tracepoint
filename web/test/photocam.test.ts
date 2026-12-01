@@ -143,7 +143,7 @@ describe('groundSamplesNear (the points around a photo spot, from the loaded clo
     assert.deepEqual(fast.map(key).sort(), naive.map(key).sort());
   });
 
-  it('is fast enough to run on arrival at a dense spot (1.5 million points in well under 100 ms)', () => {
+  it('is fast enough to run on arrival at a dense spot (1.5 million points in well under 100 ms)', { skip: process.env.TP_SKIP_SPEED_TESTS === '1' && 'speed checks are off on this runner (TP_SKIP_SPEED_TESTS)' }, () => {
     const big = Array.from({ length: 150 }, (_, k) => piece([k % 10, Math.floor(k / 10), 0], [])).map((p, k) => {
       const a = new Float32Array(30_000);
       for (let i = 0; i < a.length; i++) a[i] = ((i * 7919 + k) % 1000) / 100;

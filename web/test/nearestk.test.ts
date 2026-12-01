@@ -21,7 +21,7 @@ describe('nearestK', () => {
 
   it('k of 0 is nothing', () => assert.deepEqual(nearestK(4, () => 1, 0), []));
 
-  it('25 000 points, 300 nearest: much cheaper than a full sort', () => {
+  it('25 000 points, 300 nearest: much cheaper than a full sort', { skip: process.env.TP_SKIP_SPEED_TESTS === '1' && 'speed checks are off on this runner (TP_SKIP_SPEED_TESTS)' }, () => {
     const d = Float64Array.from({ length: 25_000 }, (_, i) => Math.sin(i) * 1000);
     nearestK(d.length, (i) => d[i], 300);
     const t = performance.now();
