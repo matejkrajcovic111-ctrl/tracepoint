@@ -1,0 +1,152 @@
+/* tracepoint design tokens: the look of the desktop tools the team uses (AutoCAD, QGIS, CloudCompare): neutral
+   greys, one accent for the current or chosen thing, red only for deleting and errors, compact rows, flat controls.
+   Dark by default (like AutoCAD), light on request (like QGIS). */
+:root {
+  color-scheme: dark;
+  --bg: #1c1d1f;
+  --surface: #26272a;
+  --surface-2: #2e3033;
+  --surface-3: #393b3f;
+  --border: #3b3d41;
+  --border-strong: #4c4f54;
+  --text: #dcdddf;
+  --text-dim: #a4a7ac;
+  --text-faint: #76797f;
+  --accent: #3b8ed8;
+  --accent-strong: #2f7bc0;
+  --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
+  --on-accent: #fff;
+  --ok: #4caf6e;
+  --warn: #d9a23c;
+  --danger: #e0524a;
+  --focus: 0 0 0 1px var(--accent);
+  --radius: 3px;
+  --radius-sm: 2px;
+  --shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", "DejaVu Sans Mono", monospace;
+  --fs: 12px;
+  --fs-sm: 12px;
+  --fs-xs: 11px;
+  --row: 24px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e4e4e4;
+  --surface: #f0f0f0;
+  --surface-2: #fbfbfb;
+  --surface-3: #e2e2e2;
+  --border: #cbcbcb;
+  --border-strong: #adadad;
+  --text: #1d1d1d;
+  --text-dim: #545454;
+  --text-faint: #8a8a8a;
+  --accent: #1f6fc0;
+  --accent-strong: #195ea4;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs)/1.4 var(--font);
+  overflow: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: none; box-shadow: var(--focus); }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.dim { color: var(--text-dim); }
+.faint { color: var(--text-faint); }
+.hidden { display: none !important; }
+
+/* buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 26px; padding: 0 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+  cursor: pointer; white-space: nowrap; font-weight: 400;
+}
+.btn:hover { background: var(--surface-3); }
+.btn:active:not(:disabled) { background: var(--border); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent-strong); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-strong); }
+.btn.danger { color: var(--danger); }
+.btn.ghost { background: transparent; border-color: transparent; }
+.btn[hidden] { display: none; }
+.btn.ghost:hover { background: var(--surface-3); }
+.btn.sm { height: 22px; padding: 0 8px; font-size: var(--fs-sm); }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid transparent;
+  background: transparent; color: var(--text-dim); cursor: pointer;
+}
+.icon-btn:hover { background: var(--surface-3); color: var(--text); }
+.icon-btn.active { background: var(--accent-soft); color: var(--text); border-color: var(--accent); }
+.icon-btn svg { width: 19px; height: 19px; stroke-width: 1.75; }
+.btn svg { width: 16px; height: 16px; stroke-width: 1.75; }
+
+/* fields */
+.field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+.field > span { font-size: var(--fs-sm); color: var(--text-dim); }
+.input, select.input, textarea.input {
+  height: 26px; padding: 0 8px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--surface-2); width: 100%;
+}
+textarea.input { height: auto; min-height: 64px; padding: 6px 8px; resize: vertical; }
+/* File fields: the browser's "choose" button drawn like our buttons, inside the field. */
+input[type="file"].input { padding: 2px 6px 2px 2px; line-height: 20px; color: var(--text-dim); }
+input[type="file"].input::file-selector-button {
+  height: 20px; margin-right: 8px; padding: 0 10px; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--surface-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+input[type="file"].input::file-selector-button:hover { border-color: var(--accent); }
+/* Two answers side by side (e.g. "photos for this scan?"): the chosen one is the primary button. */
+.btn-pair { display: flex; gap: 6px; }
+.input:focus { border-color: var(--accent); outline: none; }
+.error-text { color: var(--danger); font-size: var(--fs-sm); min-height: 18px; }
+
+/* modal dialogs */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex;
+  align-items: center; justify-content: center; z-index: 3100;
+}
+.modal {
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow);
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+}
+.modal.wide { width: min(880px, calc(100vw - 32px)); }
+.modal header { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 6px 0 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.modal header h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
+.modal .body { padding: 12px; overflow: auto; }
+.modal footer { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface-2); }
+
+/* tables */
+table.grid { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+table.grid th { text-align: left; font-weight: 400; color: var(--text-dim); padding: 3px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border-strong); }
+table.grid td { padding: 3px 8px; border-bottom: 1px solid var(--border); }
+table.grid tr:hover td { background: var(--surface-3); }
+
+.badge {
+  display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: var(--radius-sm);
+  font-size: var(--fs-xs); font-weight: 400; background: var(--surface-3); color: var(--text-dim);
+}
+.badge.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.badge.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.badge.danger { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); }
+
+.toast-host { position: fixed; right: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 3200; }
+.toast {
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); padding: 6px 10px; box-shadow: var(--shadow); max-width: 380px;
+}
+.toast.error { background: color-mix(in srgb, var(--danger) 14%, var(--surface-2)); border-color: var(--danger); }
+.toast.ok { border-color: color-mix(in srgb, var(--ok) 60%, var(--border-strong)); }
+/* A one-line warning in a dialog: what cannot be undone, or how to undo it. */
+.warn-line { margin: 10px 0; font-size: var(--fs-sm); color: var(--warn); }

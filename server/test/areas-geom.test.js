@@ -1,0 +1,62 @@
+// Geometry of work areas: valid polygons, overlap between areas, objects touching an area.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { entityTouches, extentTouches, insidePolygon, polygonsOverlap, validatePolygon } from '../lib/areas.js';
+
+const X = -487300; const Y = -1212548;
+const sq = (x0, y0, s) => [[X + x0, Y + y0], [X + x0 + s, Y + y0], [X + x0 + s, Y + y0 + s], [X + x0, Y + y0 + s]];
+
+describe('area polygons', () => {
+  it('accepts a simple polygon and drops a repeated closing corner', () => {
+    const p = validatePolygon([...sq(0, 0, 10), [X, Y]]);
+    assert.equal(p.length, 4);
+  });
+  it('refuses fewer than 3 corners, bad numbers and crossing edges', () => {
+    assert.throws(() => validatePolygon([[X, Y], [X + 1, Y]]), /3 corners/);
+    assert.throws(() => validatePolygon([[X, Y], [X + 1, 'a'], [X, Y + 1]]), /coordinates/);
+    assert.throws(() => validatePolygon([[X, Y], [X + 10, Y + 10], [X + 10, Y], [X, Y + 10]]), /cross/);
+  });
+  it('refuses a polygon with no area', () => {
+    assert.throws(() => validatePolygon([[X, Y], [X + 5, Y], [X + 10, Y]]), /area/);
+  });
+});
+
+describe('overlap between areas', () => {
+  it('neighbours sharing a border do not overlap', () => {
+    assert.equal(polygonsOverlap(sq(0, 0, 10), sq(10, 0, 10)), false);
+    assert.equal(polygonsOverlap(sq(0, 0, 10), sq(10, 5, 10)), false);
+  });
+  it('crossing edges, one inside the other, and the same polygon overlap', () => {
+    assert.equal(polygonsOverlap(sq(0, 0, 10), sq(5, 5, 10)), true);
+    assert.equal(polygonsOverlap(sq(0, 0, 10), sq(2, 2, 3)), true);
+    assert.equal(polygonsOverlap(sq(2, 2, 3), sq(0, 0, 10)), true);
+    assert.equal(polygonsOverlap(sq(0, 0, 10), sq(0, 0, 10)), true);
+  });
+  it('a 1 mm touch inside the tolerance is not an overlap', () => {
+    assert.equal(polygonsOverlap(sq(0, 0, 10), sq(9.9995, 0, 10)), false);
+  });
+});
+
+describe('what belongs to an area', () => {
+  const area = sq(0, 0, 10);
+  it('points inside (edge included) and outside', () => {
+    assert.equal(insidePolygon(area, X + 5, Y + 5), true);
+    assert.equal(insidePolygon(area, X + 10, Y + 5), true);
+    assert.equal(insidePolygon(area, X + 10.01, Y + 5), false);
+  });
+  it('objects touch when a vertex is inside or a segment crosses', () => {
+    const z = 260;
+    assert.equal(entityTouches(area, { type: 'point', geometry: { p: [X + 1, Y + 1, z] } }), true);
+    assert.equal(entityTouches(area, { type: 'point', geometry: { p: [X - 1, Y + 1, z] } }), false);
+    assert.equal(entityTouches(area, { type: 'line', geometry: { a: [X - 5, Y + 5, z], b: [X + 15, Y + 5, z] } }), true);
+    assert.equal(entityTouches(area, { type: 'polyline', geometry: { v: [[X - 5, Y - 5, z], [X - 5, Y + 20, z]], closed: false } }), false);
+    assert.equal(entityTouches(area, { type: 'polyline', geometry: { v: [[X - 5, Y - 5, z], [X + 20, Y - 5, z], [X + 20, Y + 20, z], [X - 5, Y + 20, z]], closed: true } }), false);
+    assert.equal(entityTouches(area, { type: 'circle', geometry: { c: [X + 5, Y + 5, z], r: 1 } }), true);
+    assert.equal(entityTouches(area, { type: 'circle', geometry: { c: [X - 2, Y + 5, z], r: 3 } }), true);
+    assert.equal(entityTouches(area, { type: 'circle', geometry: { c: [X - 5, Y + 5, z], r: 1 } }), false);
+  });
+  it('a scan extent touches when the boxes meet', () => {
+    assert.equal(extentTouches(area, [X + 9, Y + 9, 0], [X + 30, Y + 30, 1]), true);
+    assert.equal(extentTouches(area, [X + 11, Y, 0], [X + 30, Y + 30, 1]), false);
+  });
+});

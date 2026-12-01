@@ -1,0 +1,57 @@
+# Automatic checks on the Gitea mirror, run by its host runner on every push and pull request. GitHub runs the same
+# steps from .github/workflows/check.yml.
+# A red mark on a commit means one of these steps failed; open the run in the Actions tab to see which.
+name: check
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: host
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node 24
+        run: |
+          echo /opt/node24/bin >> "$GITHUB_PATH"
+      - name: Node version is 24
+        run: |
+          node --version | grep -q '^v24\.' || { node --version; exit 1; }
+      - name: Install dependencies
+        run: |
+          npm ci --no-audit --no-fund
+      - name: Unit tests (server and web)
+        run: |
+          npm test
+      - name: Web app type-checks
+        run: |
+          npm run typecheck
+      - name: Web app builds
+        run: |
+          npm run build
+      - name: dockview stylesheet matches the installed dockview-core
+        run: |
+          node tools/extract-dockview-css.mjs
+          git diff --exit-code -- web/src/styles/dockview.css
+      - name: Server JavaScript parses
+        run: |
+          for f in $(git ls-files 'server/*.js' 'tools/*.mjs' 'vite.config.js'); do node --check "$f" || exit 1; done
+      - name: Shell scripts pass shellcheck
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck -S warning
+      - name: Python files parse
+        run: |
+          git ls-files -z '*.py' | xargs -0 -r python3 -m py_compile
+  security:
+    runs-on: host
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Use Node 24
+        run: |
+          echo /opt/node24/bin >> "$GITHUB_PATH"
+      - name: No known-vulnerable production dependencies
+        run: |
+          npm audit --omit=dev --audit-level=high

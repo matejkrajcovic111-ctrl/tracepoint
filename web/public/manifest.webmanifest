@@ -1,0 +1,11 @@
+{
+  "name": "tracepoint",
+  "short_name": "tracepoint",
+  "description": "Team vectorization of point clouds",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1c1d1f",
+  "theme_color": "#26272a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

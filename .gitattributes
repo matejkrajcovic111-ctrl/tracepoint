@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.bin binary
+*.las binary
+*.laz binary
+server/test/fixtures/*.dxf -text

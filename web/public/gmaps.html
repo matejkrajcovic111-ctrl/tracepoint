@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- tracepoint's map window (View → Google Maps here / Street View here): one window that shows Google's map or
+     Street View for the spot in the 3D view. tracepoint moves it to a new spot over a BroadcastChannel, so it stays
+     one window (on a second monitor, say). No project data in this page. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tracepoint · Google Maps</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #16181c; color: #c9ced6; font: 13px system-ui, sans-serif; }
+  #bar { height: 30px; display: flex; align-items: center; gap: 12px; padding: 0 12px; box-sizing: border-box; }
+  #what { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a { color: #8ab4f8; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  iframe { display: block; border: 0; width: 100%; height: calc(100% - 30px); background: #000; }
+</style>
+<div id="bar"><span id="what"></span><a id="full" target="_blank" rel="noopener"></a></div>
+<iframe id="frame" allow="fullscreen" referrerpolicy="no-referrer-when-downgrade"></iframe>
+<script src="/gmaps.js"></script>
+</html>
