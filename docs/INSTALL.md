@@ -21,10 +21,12 @@ For the person who runs the server. Using the app: [guide/en.md](guide/en.md) (p
 ## Install
 
 ```bash
-sudo apt-get install -y git
-git clone https://github.com/matejkrajcovic111-ctrl/tracepoint.git tracepoint
-sudo bash tracepoint/install.sh
+curl -fsSL https://raw.githubusercontent.com/matejkrajcovic111-ctrl/tracepoint/main/get.sh | sudo bash
 ```
+
+This gets the newest release into `/opt/tracepoint/src` (installing git if needed) and runs `install.sh` from
+there. To read the script first, download it and run it with `sudo bash get.sh`. Installing from your own copy
+works too: `git clone` the repository and run `sudo bash tracepoint/install.sh`.
 
 At the end it prints:
 
@@ -45,7 +47,7 @@ other accounts in the app. Each computer first trusts the server's certificate o
 
 ### Options
 
-Put them in front of the command, e.g. `sudo TP_PORT=8080 bash tracepoint/install.sh`:
+Put them in front of `bash`, e.g. `curl -fsSL … | sudo TP_PORT=8080 bash` (or `sudo TP_PORT=8080 bash install.sh`):
 
 | Variable | Default | |
 |---|---|---|
@@ -119,8 +121,14 @@ bars), and it encrypts the traffic on your network. To switch it off: `sudo TP_H
 ## Updating
 
 ```bash
-cd tracepoint && git pull && sudo bash install.sh
+sudo tracepoint-update
 ```
+
+It fetches the newest release, says which version it updates from and to (or that there is nothing new), and runs
+the installer. `sudo TP_VERSION=v1.0.0 tracepoint-update` installs a given release, `TP_VERSION=main` the newest
+code; `TP_REINSTALL=1` runs the installer again without a new version (e.g. to change an option). An installation
+made from your own copy is updated with `git pull` there and `sudo bash install.sh`, or switched over once with the
+one-line install above.
 
 The new version is built next to the running one and swapped in only when the build succeeded; if it then does
 not start, the installer goes back to the previous version by itself. Data and settings are kept. Users see a

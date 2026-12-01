@@ -44,6 +44,7 @@ The first public release.
 - Denser display of thin scans; cadastre parcels (C-KN, Slovakia) laid on the ground.
 
 ### Server and installation
+- One-line install (`curl -fsSL …/get.sh | sudo bash`) and `sudo tracepoint-update`: the newest release from the repository, built by `install.sh`.
 - `install.sh` installs or updates the systemd service on Ubuntu 22.04 / 24.04 with pinned, checksum-verified Node.js
   and PotreeConverter, builds beside the running version and rolls back a version that does not start.
 - HTTPS on by default with the server's own certificate authority, a one-click trust file for Windows, automatic

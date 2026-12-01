@@ -89,15 +89,13 @@ S-JTSK); the cadastre parcel overlay is for Slovakia.
 ## Install
 
 ```bash
-sudo apt-get install -y git
-git clone https://github.com/matejkrajcovic111-ctrl/tracepoint.git
-sudo bash tracepoint/install.sh
+curl -fsSL https://raw.githubusercontent.com/matejkrajcovic111-ctrl/tracepoint/main/get.sh | sudo bash
 ```
 
 The installer prints the address and a one-time setup code for the first master account. To update later:
 
 ```bash
-cd tracepoint && git pull && sudo bash install.sh
+sudo tracepoint-update
 ```
 
 Settings, HTTPS, backups, moving to another server and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).

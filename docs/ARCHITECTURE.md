@@ -71,6 +71,7 @@ tools/
   reset-password.mjs, relocate-data.mjs, tls-renew.sh, las2laz.py                     server tools
   dev-restart.sh      development only: restart a background instance
 install.sh            installs or updates a server (docs/INSTALL.md)
+get.sh                one-line install and `tracepoint-update`: fetches a release, runs install.sh
 ```
 
 ## Data
