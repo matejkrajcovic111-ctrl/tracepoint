@@ -1,32 +1,90 @@
 # tracepoint
 
-**Vectorize point clouds as a team.** tracepoint is a self-hosted server for surveying offices: a master collects
-drone and SLAM scans into a project, splits the site into work areas, and each person draws their part in a web
-browser, with point snapping and AutoCAD-style layers and commands. The result exports to DXF and TXT.
+**Vectorize point clouds as a team.** tracepoint is a self-hosted server for surveying offices. A master collects
+drone and SLAM scans into a project and splits the site into work areas; each person opens their area in a web
+browser and draws it, snapping to the cloud, with AutoCAD-style layers and commands. The finished drawing exports to
+DXF and TXT for the CAD program you already use.
 
-Everything runs on one machine in your own network: no cloud service, no accounts outside your office.
+![A street scan in tracepoint: the point cloud in the middle, project, layers and display panels around it](docs/images/workspace.jpg)
+
+## Why
+
+Turning a scan into a survey drawing is slow, careful work, and on a large site it is too much for one person. The
+usual way to share it — copying multi-gigabyte clouds to every workstation and merging DWG files at the end — wastes
+disk, time and patience, and nobody sees the whole picture until the end.
+
+tracepoint keeps the clouds and the drawing in one place, on a server in your office:
+
+- **Nothing to install on the workstations.** A browser is enough: it streams only the part of the cloud in view,
+  so even scans of hundreds of millions of points open in seconds.
+- **No merging.** Everyone draws into the same project. Each person works in their own area, and the master watches
+  the whole drawing grow, live.
+- **Your data stays yours.** No cloud service and no outside accounts: the server runs in your own network.
+
+## How it works
+
+1. **Install** it once on an Ubuntu server or virtual machine, with one script.
+2. **Add scans.** The master uploads LAS/LAZ files (and, from a Lixel K1, its 360° photos). The server converts
+   each into a compressed octree, a quarter of the original size, that browsers stream in pieces.
+3. **Split the work.** The master draws work areas over the site and assigns them to people. Each area gets its own
+   cut of the cloud, rebuilt automatically when new scans overlap it.
+4. **Draw.** Workers open their area and draw points, lines and polylines on the cloud, with point snapping, height
+   locks and the usual modify commands. Every change is saved on the server at once.
+5. **Export.** DXF (2D or 3D) and TXT, by layer or for the selection, in the national grid coordinates of the scans.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Projects on the start page, each with a picture of its clouds from above](docs/images/projects.jpg) | ![Lines drawn on the cloud, the layers panel and an object's properties](docs/images/drawing.jpg) |
+| **Projects.** Every project shows its clouds from above. | **Drawing** on the cloud, with layers and properties. |
+| ![A 360° photo laid over the point cloud](docs/images/photo.jpg) | ![The cloud coloured by height, with Eye-Dome Lighting](docs/images/display.jpg) |
+| **Scan photos** laid over the cloud, where they were taken. | **Display**: colour by RGB, height, intensity or class. |
 
 ## Features
 
-- **Projects that grow.** Add scans (LAS, LAZ) and work areas at any time. Scans are converted to a streamed,
-  Brotli-compressed octree, so clouds of hundreds of millions of points open in seconds.
-- **Work areas.** A master draws areas and assigns them. Workers see and edit only their area's cloud, photos and
-  drawing; masters watch everyone's drawing live.
-- **CAD on the cloud.** Points, lines, 3D polylines, circles. Snap to cloud points with height averaging, lock the
-  height or a plane, draw perpendicular, type lengths. Trim, extend, break, join, offset, move, copy, rotate and more.
-- **Layers** like AutoCAD's: project layers, a layer library, personal layers. Undo, redo and a recoverable bin.
-- **Import and export.** DXF (2D or 3D) and TXT coordinates; DXF layer templates; the cloud itself as LAS or LAZ.
-- **Cloud tools.** Clipping box, polygon and noise cleaning, ground classification (optional AI model), denser
-  display, scan photos in the 3D view, cadastre parcels (Slovakia).
-- **Who drew what.** Every change is recorded with its author and time.
-- **Secure by default.** HTTPS with the server's own certificate authority, sessions in HttpOnly cookies, scrypt
-  passwords, a sandboxed system service.
+**Point clouds**
+- LAS and LAZ upload in the background, with progress; several files per scan; drone, SLAM and terrestrial scans
+  together in one project.
+- Conversion with PotreeConverter into a Brotli-compressed octree (lossless, about a quarter of the LAS size).
+- Display by RGB, height, intensity, classification, scan or time; point size and shape, Eye-Dome Lighting,
+  brightness; a clipping box; a top view locked straight down, north up.
+- Cleaning for good: keep or remove inside a box or polygon, noise removal with a preview and undo, automatic
+  cleaning of new uploads. Ground classification, and an optional AI classifier that runs on a separate GPU computer.
+- Point cloud export to LAS or LAZ: chosen scans, the clipping box or a work area, chosen classes.
 
-The interface is in Slovak and English.
+**Drawing**
+- Points (with codes and per-person numbering), lines, 3D polylines and circles.
+- Snapping to cloud points with height averaging, endpoints, midpoints, centres, perpendiculars and intersections;
+  height lock (Q), plane lock, orthogonal mode (F8), typed lengths, measuring.
+- Selection with grips and a properties panel; trim, extend, break, split, join, explode, move, copy, rotate, offset.
+- Layers like AutoCAD's: project layers, a layer library, DXF layer templates, personal layers.
+- Undo and redo saved on the server; a bin with restore; the history of every object, with who drew and changed it.
+
+**Team**
+- Master and worker accounts. Workers see only the projects they are added to and only their own work areas — the
+  cloud, the photos and the drawing — and the server enforces it.
+- Live: masters see everyone's drawing as it happens, coloured by author if they like.
+- Settings follow the person: layout, display and language are stored with the account, not the PC.
+
+**Server**
+- One script installs or updates everything (Node.js, PotreeConverter, a systemd service) and rolls back a version
+  that does not start.
+- HTTPS by default with the server's own certificate authority and a one-click trust file for Windows; no domain
+  needed. The certificate renews itself when the server's address changes.
+- Scrypt passwords, HttpOnly session cookies, sign-in throttling, a Content-Security-Policy and a sandboxed service.
+
+The interface is in English and Slovak. Coordinates are kept as national-grid values (tested with the Slovak
+S-JTSK); the cadastre parcel overlay is for Slovakia.
+
+## Requirements
+
+- A server or virtual machine with **Ubuntu 22.04 or 24.04** (x86_64), **8 GB of RAM and swap together** or more,
+  and disk space of about half your scans' uncompressed size.
+- Your own network or a VPN; tracepoint is not meant to face the open internet.
+- On the workstations: a current web browser with WebGL 2 (Chrome, Edge and Brave are what it is used with).
 
 ## Install
-
-On an Ubuntu 22.04 or 24.04 server (x86_64):
 
 ```bash
 sudo apt-get install -y git
@@ -34,9 +92,29 @@ git clone https://github.com/matejkrajcovic111-ctrl/tracepoint.git
 sudo bash tracepoint/install.sh
 ```
 
-The installer sets up Node.js, PotreeConverter and a systemd service, then prints the address and a one-time setup
-code for the first master account. Requirements, settings, HTTPS, backups and updates:
-[docs/INSTALL.md](docs/INSTALL.md).
+The installer prints the address and a one-time setup code for the first master account. To update later:
+
+```bash
+cd tracepoint && git pull && sudo bash install.sh
+```
+
+Settings, HTTPS, backups, moving to another server and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).
+
+## How it is built
+
+```mermaid
+flowchart LR
+    B[Browser<br/>three.js + potree-core] -- "HTTPS: API and point data" --> N[tracepoint server<br/>Node.js + Express]
+    B -- "WebSocket: live drawing" --> N
+    N --- DB[(SQLite<br/>projects, drawing, history)]
+    N -- "converts uploads" --> PC[PotreeConverter]
+    PC --> O[(octrees, Brotli)]
+    N -- "streams, signed-in only" --> O
+```
+
+One Node.js process serves the web app, the API and the point data; every request for points passes the sign-in
+and access check. The browser decodes the compressed octree in a worker and renders it relative to the project
+origin, so national-grid coordinates keep their millimetres. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentation
 
@@ -48,6 +126,7 @@ code for the first master account. Requirements, settings, HTTPS, backups and up
 | [Decisions](docs/DECISIONS.md) | Why things are the way they are |
 | [Development](docs/DEVELOPMENT.md) | Running the tests, a development server, contributing |
 | [Changelog](CHANGELOG.md) | What changed in each version |
+| [Security](SECURITY.md) | Reporting a vulnerability |
 
 ## Built with
 
