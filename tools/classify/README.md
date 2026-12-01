@@ -27,9 +27,9 @@ flash-attn is not needed: without it the vendored attention uses PyTorch's memor
 
 ## Start
 
-From `<folder>`: run `service.py` with that Python. The default model is `models/ptv3_selftrained.pth` (the street
-model fine-tuned on your own scans with `selftrain.py`); `--weights models/ptv3_mls_threesource.pth` runs the
-original one. When the server runs on another
+From `<folder>`: run `service.py` with that Python. It uses `models/ptv3_selftrained.pth` (the street model fine-tuned
+on your own scans with `selftrain.py`) when that file exists, otherwise the downloaded
+`models/ptv3_mls_threesource.pth`; `--weights <file>` picks another. When the server runs on another
 machine, open a tunnel so the server sees the service on its own port 3500:
 `ssh -N -c aes128-gcm@openssh.com -R 127.0.0.1:3500:127.0.0.1:3500 <server>` (AES-GCM: about 4 times faster than
 the default cipher here). The service listens on this computer only (127.0.0.1). `--check` prints the graphics card

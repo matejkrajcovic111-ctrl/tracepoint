@@ -187,6 +187,15 @@ def test_bad_body():
         f.close()
 
 
+def test_default_weights_fall_back_to_the_downloaded_model():
+    import service
+    d = tempfile.mkdtemp()
+    assert service.default_weights(d) == os.path.join(d, "models", "ptv3_mls_threesource.pth")
+    os.makedirs(os.path.join(d, "models"))
+    open(os.path.join(d, "models", "ptv3_selftrained.pth"), "wb").close()
+    assert service.default_weights(d) == os.path.join(d, "models", "ptv3_selftrained.pth")
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

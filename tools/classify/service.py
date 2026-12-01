@@ -2,7 +2,7 @@
 the tracepoint server a class for every point. Started by hand next to the server; the server reaches it at
 TP_CLASSIFY_URL (default http://127.0.0.1:3500, e.g. through an SSH tunnel from this computer to the server).
 
-    python service.py [--port 3500] [--weights models/ptv3_selftrained.pth] [--idle 120] [--check]
+    python service.py [--port 3500] [--weights models/ptv3_mls_threesource.pth] [--idle 120] [--check]
 
 GET /health: the graphics card and the model, with its class names. POST /segment: uint32 n, n x (float32 x, y, z)
 in metres, n x (uint8 r, g, b); answers n bytes, the class of every point (an index into the model's class names).
@@ -287,12 +287,19 @@ def worker_main(weights, fake):
         write_msg(out, data)
 
 
+def default_weights(folder):
+    """The model fine-tuned on your own scans when selftrain.py has made one, else the downloaded street model."""
+    own = os.path.join(folder, "models", "ptv3_selftrained.pth")
+    return own if os.path.exists(own) else os.path.join(folder, "models", "ptv3_mls_threesource.pth")
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     sys.path.insert(0, here)
     ap = argparse.ArgumentParser(description="tracepoint classification service")
     ap.add_argument("--port", type=int, default=3500)
-    ap.add_argument("--weights", default=os.path.join("models", "ptv3_selftrained.pth"))
+    ap.add_argument("--weights", default=default_weights(os.getcwd()),
+                    help="model file (default: models/ptv3_selftrained.pth if it exists, else models/ptv3_mls_threesource.pth)")
     ap.add_argument("--idle", type=float, default=120, help="seconds without work before the model is unloaded")
     ap.add_argument("--tile-timeout", type=float, default=600, help="seconds a tile may take before the worker is killed")
     ap.add_argument("--check", action="store_true", help="print what the service can do and exit")
