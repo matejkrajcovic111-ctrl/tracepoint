@@ -7,12 +7,21 @@ import { t } from './i18n';
 import { checkPhotos, photosInFolder, readTraj, type Extent, type PhotoSet, type TrajPhoto } from './photoset';
 import { startPhotoUpload } from './uploads';
 
-/** Opens the browser's file or folder picker; files once chosen (not called when cancelled). */
-function pick(opts: { folder?: boolean; accept?: string }, onPicked: (files: File[]) => void) {
+/**
+ * Opens the browser's file or folder picker; files once chosen (not called when cancelled). After a folder is chosen
+ * the browser lists every file in it before the page gets any, which takes seconds for a big one: reading(true) says
+ * that has begun (the page has its focus back, the dialog closed, nothing cancelled), reading(false) that it is over.
+ */
+function pick(opts: { folder?: boolean; accept?: string }, onPicked: (files: File[]) => void, reading: (on: boolean) => void = () => {}) {
   const input = h('input', { type: 'file', style: 'display:none', ...(opts.accept ? { accept: opts.accept } : {}) }) as HTMLInputElement;
   if (opts.folder) { input.webkitdirectory = true; input.multiple = true; }
-  input.addEventListener('change', () => { const files = [...(input.files ?? [])]; input.remove(); if (files.length) onPicked(files); });
-  input.addEventListener('cancel', () => input.remove());
+  let over = false;
+  // A cancelled dialog also gives the focus back, just before its cancel event: wait a moment before saying "reading".
+  const onFocus = () => setTimeout(() => { if (!over) reading(true); }, 300);
+  const end = () => { over = true; removeEventListener('focus', onFocus); input.remove(); reading(false); };
+  input.addEventListener('change', () => { const files = [...(input.files ?? [])]; end(); if (files.length) onPicked(files); });
+  input.addEventListener('cancel', end);
+  addEventListener('focus', onFocus, { once: true });
   document.body.append(input);
   input.click();
 }
@@ -30,7 +39,10 @@ export function photoChooser(extent: () => Promise<Extent | null>, onChange: () 
   let folder: { photos: Map<string, File>; bytes: number } | null = null;
   let traj: { file: File; rows: TrajPhoto[] } | null = null;
   let error = '';
+  let readingSince = 0; // while the browser lists the chosen folder: since when (ms)
+  let tick = 0;
   const info = h('div', { class: 'dim photo-info' });
+  const bar = h('div', { class: 'progress indeterminate', hidden: true }, h('div', { class: 'progress-fill' }));
   const trajBtn = h('button', { class: 'btn', type: 'button', hidden: true }, t('photos.chooseTraj')) as HTMLButtonElement;
 
   const check = async (): Promise<PhotoSet | undefined | { error: string }> => {
@@ -42,6 +54,12 @@ export function photoChooser(extent: () => Promise<Extent | null>, onChange: () 
   };
   const draw = async () => {
     trajBtn.hidden = !folder;
+    bar.hidden = !readingSince;
+    if (readingSince) {
+      info.className = 'dim photo-info';
+      info.textContent = t('photos.reading').replace('{s}', String(Math.round((Date.now() - readingSince) / 1000)));
+      return;
+    }
     const r = await check();
     info.className = r && 'error' in r ? 'error-text photo-info' : 'dim photo-info';
     info.textContent = r && 'error' in r ? r.error
@@ -57,6 +75,12 @@ export function photoChooser(extent: () => Promise<Extent | null>, onChange: () 
     traj = { file, rows };
   };
 
+  const reading = (on: boolean) => {
+    clearInterval(tick);
+    readingSince = on ? Date.now() : 0;
+    if (on) tick = window.setInterval(() => void draw(), 1000);
+    void draw();
+  };
   const folderBtn = h('button', { class: 'btn', type: 'button', onclick: () => pick({ folder: true }, async (files) => {
     error = ''; folder = null; traj = null;
     const r = photosInFolder(files);
@@ -66,14 +90,14 @@ export function photoChooser(extent: () => Promise<Extent | null>, onChange: () 
       if (r.traj) await setTraj(r.traj); // a whole result folder was chosen: img_traj.csv came with it
     }
     void draw();
-  }) }, t('photos.chooseImages'));
+  }, reading) }, t('photos.chooseImages'));
   trajBtn.addEventListener('click', () => pick({ accept: '.csv' }, async ([file]) => {
     error = '';
     await setTraj(file);
     void draw();
   }));
   void draw();
-  return { element: h('div', { class: 'photo-chooser' }, h('div', { class: 'btn-pair' }, folderBtn, trajBtn), info), result: check };
+  return { element: h('div', { class: 'photo-chooser' }, h('div', { class: 'btn-pair' }, folderBtn, trajBtn), bar, info), result: check };
 }
 
 export interface PhotoPicker {

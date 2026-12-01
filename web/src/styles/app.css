@@ -298,6 +298,12 @@
 .tree-main.clickable:hover .tree-label { color: var(--accent); }
 .tree-icon { width: 24px; display: grid; place-items: center; color: var(--accent); }
 .progress.thin { height: 3px; margin-top: 4px; }
+/* Waiting without a known end (the browser listing a chosen folder): a stripe sliding across. */
+.progress.indeterminate { margin: 8px 0 2px; }
+.progress.indeterminate[hidden] { display: none; }
+.progress.indeterminate .progress-fill { width: 30%; animation: progress-slide 1.3s ease-in-out infinite; }
+@keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .progress.indeterminate .progress-fill { animation: none; width: 100%; opacity: .5; } }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; font-size: var(--fs-sm); }
 .kv dt { color: var(--text-dim); }
 .kv dd { margin: 0; word-break: break-word; }
