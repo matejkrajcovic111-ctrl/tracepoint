@@ -5,7 +5,7 @@ drone and SLAM scans into a project and splits the site into work areas; each pe
 browser and draws it, snapping to the cloud, with AutoCAD-style layers and commands. The finished drawing exports to
 DXF and TXT for the CAD program you already use.
 
-![A street scan in tracepoint: the point cloud in the middle, project, layers and display panels around it](docs/images/workspace.jpg)
+![tracepoint with a village street in the middle: layers and scans on the left, drawing and display settings on the right, the command line below](docs/images/workspace.jpg)
 
 ## Why
 
@@ -36,10 +36,10 @@ tracepoint keeps the clouds and the drawing in one place, on a server in your of
 
 | | |
 |---|---|
-| ![Projects on the start page, each with a picture of its clouds from above](docs/images/projects.jpg) | ![Lines drawn on the cloud, the layers panel and an object's properties](docs/images/drawing.jpg) |
-| **Projects.** Every project shows its clouds from above. | **Drawing** on the cloud, with layers and properties. |
+| ![A whole village from drone and SLAM scans, about a billion points](docs/images/overview.jpg) | ![Building footprints, road edges and numbered points drawn on the cloud, with the selected object's properties](docs/images/drawing.jpg) |
+| **The whole site** in one view: drone and SLAM scans together, about a billion points. | **Drawing** in the top view: footprints, road edges, coded points, and the selected object's properties. |
 | ![A 360° photo laid over the point cloud](docs/images/photo.jpg) | ![The cloud coloured by height, with Eye-Dome Lighting](docs/images/display.jpg) |
-| **Scan photos** laid over the cloud, where they were taken. | **Display**: colour by RGB, height, intensity or class. |
+| **Scan photos** laid over the cloud where they were taken; the orange balls are the next photo spots. | **Display**: colour by RGB, height, intensity or class, with Eye-Dome Lighting. |
 
 ## Features
 
