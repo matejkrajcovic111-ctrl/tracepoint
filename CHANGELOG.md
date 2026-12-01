@@ -3,16 +3,6 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
-## Unreleased
-
-### Choosing scan photos
-- Photos are chosen in two steps, the scan's images folder and then img_traj.csv, instead of one folder at any
-  level. A browser lists every file under a chosen folder first; a job folder with tens of thousands of files
-  (Lixel Studio's perspective views) could crash it.
-- Before sending, the photos are checked against img_traj.csv and against the scan's extent (from the server, or the
-  LAS/LAZ header when the scan is being added), so another scan's photos are refused.
-- The Photos dialog lists the project's scans, each with its own choice of photos.
-
 ## 1.0.0 · 2026-12-01
 
 The first public release.
@@ -24,6 +14,10 @@ The first public release.
   uncompressed size, the same points).
 - Project pictures on the start page, drawn on the server from the clouds.
 - Scan photos (the Lixel K1's fisheye cameras) shown where they were taken along the scanner's path, viewed in 3D.
+- Scan photos are chosen in two steps, the scan's images folder and then img_traj.csv (a browser lists every file of
+  a chosen folder first, and a whole job folder can hold tens of thousands), with a bar while the browser reads the
+  folder. Before anything is sent they are checked against img_traj.csv and against the scan's extent, so another
+  scan's photos are refused.
 
 ### Work areas
 - Masters draw work areas and assign them; each area gets its own cut of the cloud, rebuilt when new scans overlap.
