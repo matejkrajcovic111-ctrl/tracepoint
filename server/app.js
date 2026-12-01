@@ -355,7 +355,7 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
 
   // ---- scans --------------------------------------------------------------------------------
   const scanRow = (id) => db.prepare('SELECT * FROM scans WHERE id = ? AND deleted_at IS NULL').get(id);
-  // Whole scans are for the master; workers will get their area's cut cloud (build step 5).
+  // Whole scans are for the master; workers will get their area's cut cloud.
   const visibleScan = (req, id) => {
     const row = scanRow(Number(id));
     if (!row) fail(404, 'No such scan.');
@@ -550,7 +550,7 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
     setAutoSetting(db, { on, time });
     res.json({ on, time });
   }));
-  // Checked every minute; a run missed while the server was off or the laptop asleep happens on the next check.
+  // Checked every minute; a run missed while the server was off or the computer asleep happens on the next check.
   const autoTimer = setInterval(() => {
     try {
       if (!autoApplyDue(autoSetting(db))) return;

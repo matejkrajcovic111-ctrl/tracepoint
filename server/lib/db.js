@@ -65,7 +65,7 @@ const MIGRATIONS = [
   );
   CREATE INDEX project_members_user ON project_members(user_id);
   `,
-  // 3: bin, layers, layer library, drawing (build step 2a)
+  // 3: bin, layers, layer library, drawing
   `
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE trash_items (
@@ -139,7 +139,7 @@ const MIGRATIONS = [
   ALTER TABLE operations ADD COLUMN group_id INTEGER;
   CREATE INDEX operations_group ON operations(group_id) WHERE group_id IS NOT NULL;
   `,
-  // 5: work areas (build step 5); objects remember the area they were drawn in (NULL = whole project)
+  // 5: work areas; objects remember the area they were drawn in (NULL = whole project)
   `
   CREATE TABLE areas (
     id            INTEGER PRIMARY KEY,

@@ -191,7 +191,7 @@ describe('export downloads', () => {
   });
 });
 
-describe('export options (step 3)', () => {
+describe('export options', () => {
   const ent = (layer, type, geometry, props = {}) => ({ layer, type, geometry, props });
   const layers = [{ name: '0', color: 7 }, { name: 'body', color: 1 }];
   const drawing = [

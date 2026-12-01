@@ -82,7 +82,7 @@ export function parsePhotoIndex(camerasTxt, imagesTxt, mapConfigJson) {
 /**
  * The factory calibration of the Lixel K1's two fisheyes (Kannala-Brandt "kb4": θd = θ(1 + k1θ² + k2θ⁴ + k3θ⁶ + k4θ⁸),
  * pixel = f·θd·(x, y)/r + c), for its 4000 × 3000 photos. Lixel Studio's result folder does not carry it: these are
- * the values of the one K1 this team scans with, read from one of its raw scans (the .xbin's /config_file,
+ * the values of the author's K1, read from one of its raw scans (the .xbin's /config_file,
  * camera.yaml). Every K1 is calibrated on its own: photos from another K1, or from this one after a service, may sit
  * slightly off the cloud; read camera.yaml from one of that scanner's raw scans again and put its values here
  * (docs/INSTALL.md, "Scanner photos: lens calibration"). The viewer scales them to the size the photos have.

@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${TP_HOME:?set TP_HOME to the data folder}"
 export TP_HOME TP_PORT="${TP_PORT:-3400}"
-node_bin=${TP_NODE:-/opt/node24/bin/node}
+node_bin=${TP_NODE:-node}
 pidfile="$TP_HOME/server.pid"
 if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
   kill "$(cat "$pidfile")"

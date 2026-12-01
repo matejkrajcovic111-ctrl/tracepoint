@@ -38,7 +38,7 @@ export type NoiseLevel = typeof NOISE_LEVELS[number];
 export type AreaStatus = 'queued' | 'building' | 'ready' | 'failed';
 /** An area build in progress: one overall percentage, read speed while cutting (bytes/s), seconds so far and left. */
 export interface AreaProgress { stage: 'cutting' | 'converting'; percent: number; detail: string | null; rate: number | null; elapsed: number; eta: number | null }
-/** A work area (build step 5): a polygon in plan (real coordinates) for one worker, with its own cut cloud. */
+/** A work area: a polygon in plan (real coordinates) for one worker, with its own cut cloud. */
 export interface AreaActivity { byWorker: number; changes7d: number; lastAt: string | null; lastBy: string | null; days: number[] }
 export interface Area {
   id: number; projectId: number; name: string; polygon: [number, number][]; color: string;

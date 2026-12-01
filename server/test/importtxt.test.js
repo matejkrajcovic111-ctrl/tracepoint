@@ -1,4 +1,4 @@
-// Reading points from a TXT/CSV list (step 3 import).
+// Reading points from a TXT/CSV list for import.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readTxtPoints } from '../lib/importtxt.js';

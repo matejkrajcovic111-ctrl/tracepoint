@@ -1,5 +1,5 @@
 // The 3D view: one three.js scene with potree-core streaming the point clouds, tracepoint's own navigation,
-// and room for the CAD overlay in the same scene (build step 2).
+// and room for the CAD overlay in the same scene.
 //
 // Precision: national-grid coordinates (S-JTSK: ~-487000, -1212000) don't fit 32-bit GPU floats, so the scene is
 // rendered relative to the project origin. Poses, picks and everything the rest of the app sees stay in real

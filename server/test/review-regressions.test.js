@@ -1,4 +1,4 @@
-// Regressions from the step 2a review: undo chains, undo onto a deleted layer, point codes, the bin around
+// Regressions found in review: undo chains, undo onto a deleted layer, point codes, the bin around
 // cleanings, purged projects and concurrent restores, DXF code pages, unique DXF layer names, big DXF exports.
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
@@ -21,7 +21,7 @@ const run = async ({ files, out }) => {
 };
 const openGate = () => { let release; const promise = new Promise((r) => { release = r; }); gate = { promise, release }; };
 
-describe('step 2a review regressions', () => {
+describe('review regressions', () => {
   let inst; let t; let zero; let m;
   const pid = () => t.project.id;
   const undo = (who) => who.post(`/api/projects/${pid()}/undo`, {});

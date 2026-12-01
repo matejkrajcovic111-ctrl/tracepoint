@@ -14,53 +14,63 @@ flowchart LR
     N -- "range requests, signed-in only" --> O
 ```
 
-One Node.js process serves everything: the built web app (`dist/`), the API and the point data. There is no Apache: every request for point data must pass the sign-in and access check, and the team
-works on the local network, so one process is enough.
+One Node.js process serves everything: the built web app (`dist/`), the API and the point data. There is no Apache: every request for point data must pass the sign-in and access check, and the users
+work on the local network, so one process is enough.
 
 ## Folders
 
+Every source file starts with a comment that says what it is for; this is the map.
+
 ```
 server/
-  index.js            start-up: config, database, converter, live hub, HTTP server
-  app.js              routes: session, users, projects, scans, point data, web app
-  lib/config.js       TP_* environment variables
-  lib/db.js           node:sqlite, numbered migrations (PRAGMA user_version)
-  lib/auth.js         scrypt passwords, session tokens, setup code, login throttle
-  lib/convert.js      job queue: PotreeConverter runs and cleanings
-  lib/octree.js       reads PotreeConverter 2 octrees back (every point once)
-  lib/las.js          writes LAS 1.2 from octree records (lossless)
-  lib/clean.js        cleaning box: validation, inside test, octree → cleaned LAS
-  lib/live.js         WebSocket hub (/ws), authenticated with the session cookie
-  lib/http.js         request helpers (HttpError with a code, fail, text, needUser/needMaster, wrap)
-  lib/access.js       who sees which project; live audience of a project
-  lib/trash.js        the bin: trash_items records, retention in days, sweeping
-  lib/restore.js      putting bin items back (project, scan, octree before a cleaning)
-  lib/dxflayers.js    reads the LAYER table of an ASCII DXF
-  lib/entities.js     drawn objects, operation log, undo/redo, point numbers per person
-  lib/export.js       TXT (number Y X Z code) and DXF (AutoCAD 2000, Windows-1250) export; dxf2000-template.js its fixed part
-  routes/             /api routers: trash, layers (+ layer library), entities, export
-  test/               node --test, each test runs an isolated instance on a random port
+  index.js            start-up: config, database, conversion queue, live hub, web server
+  app.js              session, users, projects, scans, uploads, point data, the web app; mounts routes/
+  lib/                one concern per file:
+    config.js           TP_* environment variables          db.js          node:sqlite, numbered migrations
+    auth.js             scrypt passwords, sessions, setup code, sign-in throttle
+    access.js           who sees which project, area and drawing   http.js   request helpers
+    live.js             WebSocket hub (/ws)                 webserver.js   http, or https with TP_TLS_*
+    convert.js          conversion queue (PotreeConverter, cleaning, re-encoding), one job at a time
+    octree.js, las.js   reading Potree 2 octrees back, writing lossless LAS 1.2
+    parallel.js         octree → LAS on several CPU cores (filterworker.js)
+    clean.js, deletions.js, denoise.js, noisepreview.js     cleaning: box and polygons, instant deletions, noise
+    ground.js, groundgrid.js, classes.js, aiclassify.js     point classes: ground finder, AI classification client
+    areas.js            work-area geometry and cut clouds
+    entities.js         drawn objects, operation log, undo/redo, point numbers per person
+    export.js, importdxf.js, importtxt.js, dxflayers.js     DXF and TXT in and out (dxf2000-template.js: generated)
+    pointexport.js, pointjobs.js                             point cloud export to LAS / LAZ
+    photos.js           scan photos: Lixel Studio's photo index, the K1 fisheye model
+    parcels.js          optional cadastre parcels (TP_PARCELS_WFS)
+    thumbnail.js        project thumbnails for the start page
+    trash.js, restore.js     the bin and putting things back
+    compress.js         precompressed web files and compressed answers
+    relocate.js, trust.js, processguard.js     moved data folder, Windows certificate trust, stray promise guard
+  routes/             /api routers: areas, classify, entities, export, history, import, layers, noise, photos,
+                      pointexport, trash
+  test/               node --test; each test runs an isolated server on a random port
 web/                  the browser app (TypeScript, Vite)
   index.html, login.html
-  src/main.ts         entry: session → projects home or a project workspace
-  src/workspace.ts    menu bar, toolbar, dock layout, status bar, live updates
-  src/panels/         dock panels (scans, …)
-  src/viewer/         3D view (pointview.ts: three.js + potree-core), picking (pick.ts), navigation (navmath.ts),
-                      display settings (display.ts), potree-core colour-mode fix (shaderfix.ts),
-                      clipping box (boxmath.ts geometry, clipbox.ts drawing and mouse/keys)
-  src/clipui.ts       clipping box button and card in the 3D view, cleaning dialog
-  src/bin.ts          the bin window (projects home, masters)
-  src/cad/            drawing: model.ts (layers, entities, layer state), tools.ts (tool state machine, tested),
-                      render.ts (three.js lines, point crosses, labels), controller.ts (mouse, keys, command line),
-                      aci.ts (AutoCAD colours), layerstate.ts, linetypes.ts
-  src/panels/layers.ts    Layers panel (Vrstvy);  src/panels/tool.ts  Tool settings (point code)
-  src/traffic.ts      the ↓/↑ traffic meter
-  src/progress.ts     converter progress lines, upload speed and time left
-  src/panels/display.ts   Display panel
+  src/main.ts         entry: who is signed in, then the projects home (home.ts) or a project (workspace.ts)
+  src/workspace.ts    menu bar, toolbars, dock layout (docklayout.ts), status bar, live updates
+  src/viewer/         the 3D view: pointview.ts (three.js + potree-core), pick.ts, navmath.ts, display.ts,
+                      shaderfix.ts (colour modes), clipbox.ts / boxmath.ts, densify*, photo* (scan photos),
+                      parcel* (cadastre layer), brotli* (decoding in workers), motionbudget.ts, redraw.ts
+  src/cad/            drawing: model.ts, tools.ts (tool state machine), controller.ts (mouse, keys, command line),
+                      render.ts, snaps, grips, modify, measure, locks, layer state, AutoCAD colours and linetypes
+  src/panels/         dock panels: scans, layers, properties, display, tool settings, areas, controls
+  src/areas/          work-area dialogs and screen geometry
+  src/history/        object history dialogs
+  src/*.ts            dialogs and helpers: users, bin, import/export, classify, noise, polygon cleaning, photos,
+                      map window (Google Maps), symbol key, uploads, i18n (texts.ts: English and Slovak), prefs, theme
+  src/styles/         base.css (design tokens), app.css, login.css, dockview.css (extracted, see DECISIONS 13)
   test/               node --test on pure modules (TypeScript runs directly in Node 24)
+docs/                 this file, DECISIONS, INSTALL, DEVELOPMENT; guide/ (the in-app user guide, sk and en)
 tools/
-  extract-dockview-css.mjs   dockview's stylesheet, see DECISIONS 13
+  classify/           the optional AI classification service (Python, own README)
+  build-guide.mjs, precompress.mjs, extract-dockview-css.mjs, make-dxf-template.py    build helpers
+  reset-password.mjs, relocate-data.mjs, tls-renew.sh, las2laz.py                     server tools
   dev-restart.sh      development only: restart a background instance
+install.sh            installs or updates a server (docs/INSTALL.md)
 ```
 
 ## Data
@@ -68,10 +78,11 @@ tools/
 `TP_HOME` (default `./data`) holds everything a server keeps:
 
 ```
-tracepoint.db           users, sessions, projects, project members, scans, user settings (more tables arrive
-                        with CAD and areas)
+tracepoint.db           accounts and sessions, projects and members, scans, settings, layers, drawn objects and
+                        their operation log, work areas, the bin, pending deletions
 projects/<id>/scans/<id>/  metadata.json, hierarchy.bin, octree.bin (PotreeConverter output)
 uploads/<uuid>/         uploads waiting for conversion; deleted after a successful conversion
+exports/                point cloud exports, kept for a day
 trash/                  the bin: deleted projects and scans, octrees replaced by a cleaning, each with a row in
                         trash_items; restorable by masters; removed for good after the retention setting
                         (days, set in the bin window; TP_TRASH_DAYS = 7 for a new installation), checked every 5 min
@@ -93,7 +104,7 @@ S-JTSK keep millimetre precision in 32-bit GPU buffers.
 - Failed sign-ins are throttled per address and user name (10 per 10 minutes).
 - Projects: the master sees all. A worker sees the projects the master assigned them to (`project_members`; right-
   click a project on the home page → *Assign users*). Whole scans and their point data (`/data/scans/<id>/<file>`)
-  stay master-only; a worker gets the cut cloud of their own work area (build step 5).
+  stay master-only; a worker gets the cut cloud of their own work area.
 - **Settings follow the user** (`user_prefs`, `/api/me/prefs`): panel layout, display settings, theme and language
   are stored on the server, so signing in on another PC brings them along. The browser keeps a copy (the sign-in
   page's theme; a fallback when offline). Settings saved only in a browser before this are moved up once.
@@ -136,8 +147,8 @@ as it was (`scan-clean-failed`). 149 M points: about 1 min to read back, 2 min t
 ## The web app
 
 - **Layout**: [dockview](https://dockview.dev) panels around the 3D view. Panels can be closed and reopened
-  (*View → Windows*, ticked when open), resized, moved, tabbed, floated or popped out. The layout is saved per
-  user in the browser (`tp-layout-v1-<userId>`); *View → Windows → Reset panel layout* restores the default.
+  (*View → Windows*, ticked when open), resized, moved, tabbed, floated or popped out. The layout is saved with the
+  user's settings on the server (see above); *View → Windows → Reset panel layout* restores the default.
 - **3D view** (`viewer/pointview.ts`): one three.js scene; [potree-core](https://github.com/tentone/potree-core)
   streams every ready scan of the project into it (4 M point budget, adaptive point size, Eye-Dome Lighting).
   The scene sits relative to the project origin; the camera pose, picks and everything outside this module use
@@ -162,7 +173,7 @@ as it was (`scan-clean-failed`). 149 M points: about 1 min to read back, 2 min t
   passed through as stored sRGB (DECISIONS 25).
 - **Live**: one WebSocket per tab, reconnecting with backoff; the status bar shows *Live*/*Offline* and, next to
   it, the tab's traffic to the server (↓/↑ per second over the last 2 s; totals in the tooltip).
-- **Layers** (Vrstvy panel): the project's layers (master: create, import a DXF's layer table, add a set from the
+- **Layers** panel: the project's layers (master: create, import a DXF's layer table, add a set from the
   layer library, change, delete when unused) and personal layers (anyone; seen by the owner and masters). Current
   layer, on/off and lock are per user (`layers-<projectId>` setting). Colours are AutoCAD colour numbers (or a true
   colour); 7 is white on dark, black on light.

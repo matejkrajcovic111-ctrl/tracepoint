@@ -19,7 +19,9 @@ tracepoint keeps the clouds and the drawing in one place, on a server in your of
   so even scans of hundreds of millions of points open in seconds.
 - **No merging.** Everyone draws into the same project. Each person works in their own area, and the master watches
   the whole drawing grow, live.
-- **Your data stays yours.** No cloud service and no outside accounts: the server runs in your own network.
+- **Your data stays yours.** No cloud service and no outside accounts: the server runs in your own network. Only
+  the optional extras reach out: the Google Maps window gets the location you look at, and the cadastre layer
+  asks the cadastre's map service for parcels around the clouds.
 
 ## How it works
 

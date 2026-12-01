@@ -1,4 +1,4 @@
-// /api/projects/:id/import/preview and /import: DXF and TXT files into the drawing (step 3). The preview says what
+// /api/projects/:id/import/preview and /import: DXF and TXT files into the drawing. The preview says what
 // is in the file and where it lies; the import creates everything in one transaction and one undo step, drawn by
 // the person importing. DXF layers are kept (an existing layer of the same name, else one made from the file's
 // layer table: a project layer by a master, a personal layer by others) or everything goes on one chosen layer.

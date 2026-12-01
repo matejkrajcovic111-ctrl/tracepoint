@@ -1,4 +1,4 @@
-// Work areas in 3D (build step 5): every area is a see-through block in its own colour, from the lowest to the
+// Work areas in 3D: every area is a see-through block in its own colour, from the lowest to the
 // highest cloud point inside it, with its outline and "name · worker" floating above. In the cloud's "cut" scene,
 // so the cloud hides what is behind it. Real coordinates go through view.toScene (relative to the project origin).
 import {

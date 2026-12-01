@@ -1,6 +1,5 @@
-// The map symbol key (značkový kľúč, after STN 01 3411): code → name. Copied from the team's MMap (AutoCAD plugin)
-// file MMap.bundle/Contents/Prog_Lib/legenda.dat (cp1250) on 2026-11-30, names exactly as there; lines without a
-// name ("-") left out. Third-party data from the team's licensed software: check before the repo is made public.
+// The map symbol key (značkový kľúč, after STN 01 3411): code → name. Taken from the author's MMap (AutoCAD plugin),
+// file MMap.bundle/Contents/Prog_Lib/legenda.dat (cp1250), names exactly as there; lines without a name ("-") left out.
 
 export interface Symbol { code: string; name: string }
 

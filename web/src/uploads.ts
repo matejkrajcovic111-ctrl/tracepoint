@@ -1,4 +1,4 @@
-// Scan uploads that keep running after their dialog is closed. The Projekt panel lists them (with progress) above
+// Scan uploads that keep running after their dialog is closed. The Project panel lists them (with progress) above
 // the scans; a click opens the details. An upload lives as long as the page: leaving the page asks first.
 import { api, type Scan, type ScanKind } from './api';
 import { t } from './i18n';

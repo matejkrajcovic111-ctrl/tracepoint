@@ -1,4 +1,4 @@
-// Work areas (build step 5): polygons assigned to one worker, their own cut cloud, and who sees which drawing.
+// Work areas: polygons assigned to one worker, their own cut cloud, and who sees which drawing.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

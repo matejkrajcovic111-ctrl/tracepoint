@@ -1,4 +1,4 @@
-// Import (DXF, TXT) and export (DXF 3D/2D with point labels, TXT) dialogs, step 3. The server reads the file twice:
+// Import (DXF, TXT) and export (DXF 3D/2D with point labels, TXT) dialogs. The server reads the file twice:
 // a preview (what is in it, what is skipped, where it lies) and then the import with the chosen options.
 import { api, type ImportPreview, type Layer } from './api';
 import type { CadModel } from './cad/model';

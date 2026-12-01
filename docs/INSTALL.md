@@ -126,7 +126,7 @@ The new version is built next to the running one and swapped in only when the bu
 not start, the installer goes back to the previous version by itself. Data and settings are kept. Users see a
 short break (a few seconds) and should reload the page.
 
-Clouds converted before the Brotli compression (versions before the end of November 2026) are re-encoded once
+Clouds converted before the Brotli compression (development versions before 1.0.0) are re-encoded once
 after the update, one at a time in the background: each stays viewable until its new, about four times smaller
 version is ready and checked, then the old one is deleted. Follow it with `journalctl -u tracepoint -f` or in each
 scan's log; it needs free disk space of about 1.5 × the largest old cloud.
@@ -188,10 +188,10 @@ sudo -u tracepoint /opt/tracepoint/node/bin/node /opt/tracepoint/app/tools/reset
 ## Scanner photos: lens calibration
 
 The 360° photo view lays each Lixel K1 fisheye photo onto the cloud with the scanner's own lens calibration. Lixel
-Studio's result folder does not contain it, so it was read once from one of the team scanner's raw scans
+Studio's result folder does not contain it, so it was read once from one raw scan of the author's scanner
 (`RAW\<scan>\*.xbin`, its `camera.yaml`) and built into tracepoint (`server/lib/photos.js`, `K1_FISHEYE`). Every K1 is
 calibrated on its own: **photos from another K1, or from this one after a service or recalibration, may sit slightly
-off the cloud.** Then read `camera.yaml` from a raw scan of that scanner (`lixel-xbin\xbin.py extract`) and update
+off the cloud.** Then read `camera.yaml` from a raw scan of that scanner (the `.xbin` file keeps it under `/config_file`; tracepoint has no tool for reading it) and update
 `K1_FISHEYE`. **Keep at least one raw `.xbin` of each scanner** so this stays possible.
 
 ## Uninstall

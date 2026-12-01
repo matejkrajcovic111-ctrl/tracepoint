@@ -1,4 +1,4 @@
-// The AutoCAD modify commands as step machines (step 4). The controller feeds them the selection, clicked points
+// The AutoCAD modify commands as step machines. The controller feeds them the selection, clicked points
 // (with snaps) and picked objects, typed values and Enter; a command answers with what to say, a change to save
 // (one request, one undo step) and whether it is over. The geometry lives in modify.ts.
 import type { Entity, EntityType, V3 } from '../api';

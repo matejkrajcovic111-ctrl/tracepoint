@@ -1,4 +1,4 @@
-// Work areas in the browser (build step 5): which objects show in an area view (same rule as the server's
+// Work areas in the browser: which objects show in an area view (same rule as the server's
 // lib/areas.js), the colour palette and the shape of an area's 3D block. Import-free, tested with node --test.
 
 export type P2 = [number, number];

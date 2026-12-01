@@ -3,7 +3,7 @@
 Each entry: date, decision, why. Newest at the bottom; an entry that replaces an earlier one says so. Entries are
 numbered, and other entries and code comments refer to them by number.
 
-1. **2026-11-26 · New app next to opcviewer, reusing its proven parts** (approach B in the design). opcviewer is a
+1. **2026-11-26 · New app next to opcviewer, reusing its proven parts**. opcviewer is a
    public client-sharing viewer with byte-identical pages and ES5 scripts; tracepoint is a signed-in team CAD
    app. Mixing them would make both worse. The conversion pipeline and measuring knowledge are reused (the Potree
    loader patch was too, until decision 16).
@@ -16,14 +16,14 @@ numbered, and other entries and code comments refer to them by number.
    *needs rebuilding*; nothing changes under a worker's hands by itself. Drawing is stored apart from the cloud and
    survives rebuilds.
 6. **2026-11-26 · Layers: project defaults plus personal layers**. A worker's own layers are visible only
-   to him and the master.
-7. **2026-11-26 · Runs on one Ubuntu server in the office network, used through a browser.**
+   to them and the master.
+7. **2026-11-26 · Runs on one Ubuntu server in the local network, used through a browser.**
 8. **2026-11-26 · Area clouds are cut with laspy, not PDAL.** PDAL is not packaged for Ubuntu 24.04; laspy + lazrs
    (BSD/MIT, pip) read and write LAS/LAZ in chunks and are enough for a polygon crop.
 9. **2026-11-26 · Licence AGPL-3.0-or-later**, as opcviewer, whose code is reused.
 10. **2026-11-26 · Dockable panels with dockview** (the point cloud is the main thing; panels can be closed,
     opened, resized and moved). dockview (MIT, no framework) gives docking, tabs, floating and pop-out windows and a
-    serialisable layout, saved per user in the browser.
+    serialisable layout, saved per user (on the server since 26).
 11. **2026-11-26 · One Node process serves app, API and point data; no Apache.** Every octree request must pass the
     sign-in and access check; on a LAN one process is enough.
 12. **2026-11-26 · node:sqlite and scrypt instead of native add-ons** (better-sqlite3, bcrypt): nothing to compile
@@ -46,7 +46,7 @@ numbered, and other entries and code comments refer to them by number.
     three.js expected; with three 0.187 it missed about two thirds of visible points once several scans overlap.
     `viewer/pick.ts` projects the points of the loaded nodes on the cursor ray instead: every visible point hits, in
     under 2 ms, and the same code will serve the Point snap and Q-Lock.
-18. **2026-11-26 · Display settings are per user, per browser** (asked for the controls). Shape, size,
+18. **2026-11-26 · Display settings are per user** (kept in the browser at first; on the server since 26). Shape, size,
     budget, EDL and colour are viewing preferences, not project data; a stronger PC can run a bigger budget.
     Default round points.
 19. **2026-11-26 · Colour modes patched into potree-core's shader.** potree-core 2.0.17 always colours
@@ -58,9 +58,8 @@ numbered, and other entries and code comments refer to them by number.
     they block disk resizing and grow on the host disk.
 21. **2026-11-26 · Conversion needs RAM: swap on the server, clear failure message.** A 5 GB SLAM LAS
     (149 M points) made PotreeConverter grow past a 4 GB test machine's memory and the kernel killed it. Swap fixes it; a killed converter is reported as "ran out of memory" and its partial output is deleted (the upload stays
-    for Retry). The installer will add swap; production servers should have 16 GB RAM or more.
-22. **2026-11-26 · Cleaning rebuilds the scan from its own octree** (asked for: cut and crop the cloud for
-    good). The octree is read back into a lossless LAS and reconverted, so cleaning needs no copy of the original
+    for Retry). The installer warns below 8 GB of RAM and swap together; INSTALL.md shows how to add a swap file.
+22. **2026-11-26 · Cleaning rebuilds the scan from its own octree** (cut and crop the cloud for good). The octree is read back into a lossless LAS and reconverted, so cleaning needs no copy of the original
     upload (uploads are deleted after conversion) and works the same on rebuilt scans. Each scan is hidden while it
     rebuilds; the previous octree goes to the trash. The box is the viewer's clipping box, so what the master sees
     cut is exactly what is kept.
@@ -69,15 +68,15 @@ numbered, and other entries and code comments refer to them by number.
     reader was checked for short reads). The scan's `metadata.json` extent excludes them; keeping them would make
     the rebuilt scan's extent, and its octree, huge. The count is written to the conversion log.
 24. **2026-11-26 · Trash emptied after 10 minutes** (*superseded by 29*). Deleted projects and scans and the octrees a cleaning
-    replaces are big; keeping them filled the disk. They stay 10 minutes (TP_TRASH_MINUTES) for a quick rescue by
+    replaces are big; keeping them filled the disk. They stayed 10 minutes (a setting since removed) for a quick rescue by
     hand on the server, then go. This replaces "nothing is lost by a wrong click": delete dialogs say so.
 25. **2026-11-26 · Scan RGB shown as stored.** potree-core's default colour encodings (input sRGB, output linear)
     applied the linear → sRGB curve to colours that already are sRGB, which washed them out. The input encoding is
     now linear, so RGB passes unchanged; the brightness slider is applied on top.
-26. **2026-11-26 · Settings follow the user, on the server** ("carry all their settings and layouts").
+26. **2026-11-26 · Settings follow the user, on the server**. Replaces the browser storage of 10 and 18.
     Layout, display, theme and language are per user in the database, written shortly after each change.
-27. **2026-11-26 · Project members before work areas** (asked for: assign users from the project's menu). A
-    member worker sees the project but no whole scans; build step 5 adds their area's cut cloud. Keeps the rule that
+27. **2026-11-26 · Project members before work areas** (assigned from the project's menu). A
+    member worker sees the project but no whole scans; work areas add their area's cut cloud. Keeps the rule that
     workers only ever receive their own area's points.
 28. **2026-11-26 · Uploads in the background, per browser tab.** The upload is one HTTP request from the tab that
     started it; it shows in the Project panel and survives closing the dialog, not closing the tab (the tab warns).
@@ -102,7 +101,7 @@ numbered, and other entries and code comments refer to them by number.
     are written as in the scans; the TXT uses Y = −x, X = −y.
 35. **2026-11-26 · DXF export as AutoCAD 2000 (AC1015)** (found in an AutoCAD test). AutoCAD refused the R12 export:
     "Improper table entry name 003_SRAFA STAVBA" — R12 allows only A–Z 0–9 $ - _ in names, and renaming layers
-    would break the match with the office's layer template. R2000 takes the names as they are. Its fixed part
+    would break the match with an existing layer template. R2000 takes the names as they are. Its fixed part
     (tables, blocks, layouts, dictionaries) is generated once with ezdxf (`tools/make-dxf-template.py`) and
     committed; the server adds layers, linetypes and entities with new handles. Still Windows-1250. Every change
     to the writer is checked by reading the output back with ezdxf's strict reader and audit.

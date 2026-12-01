@@ -439,7 +439,7 @@ pre.log { margin: 0; padding: 8px; max-height: 200px; overflow: auto; font-size:
 .ie-row { display: flex; align-items: center; justify-content: space-between; }
 .ie-ask { margin: 0; max-width: 460px; line-height: 1.5; }
 
-/* Work areas (step 5) */
+/* Work areas */
 .area-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
 .area-labels[hidden] { display: none; }
 .area-label { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 1px 6px;

@@ -34,7 +34,7 @@ describe('autoApplyDue (the automatic Apply, caught up after the server was off 
     assert.equal(autoApplyDue({ on: false, time: '02:00', last: null }, day(3)), false);
     assert.equal(autoApplyDue({ on: true, time: '22:30', last: null }, day(22, 29)), false);
   });
-  it('after the chosen time and not run since: due (also hours later, when the laptop wakes)', () => {
+  it('after the chosen time and not run since: due (also hours later, when the computer wakes)', () => {
     assert.equal(autoApplyDue({ on: true, time: '02:00', last: null }, day(2, 1)), true);
     assert.equal(autoApplyDue({ on: true, time: '02:00', last: day(1, 59, 0).toISOString() }, day(9)), true);
   });

@@ -1,4 +1,4 @@
-// Reading drawn objects from an ASCII DXF (step 3 import).
+// Reading drawn objects from an ASCII DXF for import.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readDxfEntities } from '../lib/importdxf.js';

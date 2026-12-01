@@ -1,4 +1,4 @@
-// Geometry of work areas (build step 5): polygons in plan, real (national-grid) coordinates as float64.
+// Geometry of work areas: polygons in plan, real (national-grid) coordinates as float64.
 // Pure functions: valid polygons, overlap between areas, which objects and scans touch an area.
 
 const TOL = 0.001; // 1 mm: closer than this to a border counts as on it

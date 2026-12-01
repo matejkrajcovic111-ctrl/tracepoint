@@ -4,10 +4,10 @@
 // With no tool: a click selects an object (Shift adds or removes), its grips show; a click on a grip and then on
 // the new place moves that vertex (with the points on it), point or circle; Delete removes the selection; Esc lets go.
 // While drawing or moving a grip, a box at the cursor measures from the last point (switched in the Display panel).
-// Drawing aids (step 2b): object snaps with a glyph at the cursor (F3 all on/off), Q held = height lock (shown on
+// Drawing aids: object snaps with a glyph at the cursor (F3 all on/off), Q held = height lock (shown on
 // the view's frame, at the cursor and as a drop line), F8 = 90° to the previous segment, a typed number = length.
 // With "points at vertices", the points of the object being drawn show (with their labels) as the vertices are clicked.
-// Modify commands (step 4, commands.ts): typed or from the menu; they use the selection or ask for one, then points
+// Modify commands (commands.ts): typed or from the menu; they use the selection or ask for one, then points
 // (with snaps) or objects; Enter / right click ends a step, Esc cancels; each result is one request and one undo step.
 import { api, type Entity, type V3 } from '../api';
 import { measureLayerChoice } from './measurelayer';

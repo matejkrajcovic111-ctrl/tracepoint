@@ -51,7 +51,7 @@ export function exportRouter({ db, access }) {
   }));
 
   // An empty drawing with just the layer table this person sees (project layers and their own personal ones; a
-  // master gets everyone's): a template to start a drawing in AutoCAD with the team's layers.
+  // master gets everyone's): a template to start a drawing in AutoCAD with the project's layers.
   r.get('/projects/:id/layers.dxf', wrap((req, res) => {
     const { p, layers } = load(req);
     const stamp = new Date().toISOString().slice(0, 10);

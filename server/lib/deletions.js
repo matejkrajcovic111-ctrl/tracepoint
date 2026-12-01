@@ -77,7 +77,7 @@ export function markAutoRun(db, now = new Date()) {
 
 /**
  * Is the automatic Apply due? On, today's chosen time has passed, and it has not run since that time. A run missed
- * while the server was off or the laptop asleep happens as soon as it checks again (the same day).
+ * while the server was off or the computer asleep happens as soon as it checks again (the same day).
  */
 export function autoApplyDue({ on, time, last }, now = new Date()) {
   if (!on || !validTime(time)) return false;

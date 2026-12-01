@@ -1,5 +1,5 @@
 // Point picking on the CPU: which loaded cloud point is under the cursor.
-// Used for the cursor readout, the orbit pivot, zoom-to-cursor and (build step 2) the Point snap and Q-Lock.
+// Used for the cursor readout, the orbit pivot, zoom-to-cursor and the Point snap and Q-Lock.
 // potree-core's GPU picker misses hits with current three.js (render-target scissor), so we project the points of
 // the octree nodes on the cursor ray ourselves. Pure maths here; pointview.ts collects the sources.
 

@@ -1,4 +1,4 @@
-// Work areas (build step 5): /api/projects/:id/areas, /api/areas/:id, rebuild, and the area clouds under /data/areas.
+// Work areas: /api/projects/:id/areas, /api/areas/:id, rebuild, and the area clouds under /data/areas.
 // Masters make and manage areas; a worker sees the areas assigned to them and their clouds.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
