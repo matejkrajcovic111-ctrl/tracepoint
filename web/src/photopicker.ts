@@ -1,123 +1,156 @@
-// Choosing scan photos: a folder picker for Lixel Studio's result folders. Any level works: one scan's folder, the
-// ResultData… folder above it, or a whole job (FINISHED\<job>) with many scans; each scan's photos are found inside
-// and matched to the scan of the same name.
+// Choosing a scan's photos (photoset.ts): first the images folder of the scan's Lixel Studio result folder, then
+// img_traj.csv beside it. Two small picks instead of one big folder, which the browser would have to list in full.
+// A browser opens a file picker only on a click, so the second step is a button of its own.
 import { api, type Scan } from './api';
 import { fmtBytes, fmtInt, h, modal, toast } from './dom';
 import { t } from './i18n';
-import { findPhotoSets, matchSets, type PhotoSet } from './photoset';
+import { checkPhotos, photosInFolder, readTraj, type Extent, type PhotoSet, type TrajPhoto } from './photoset';
 import { startPhotoUpload } from './uploads';
 
-/** Open the browser's folder picker; the photo sets found inside (none when cancelled or without photos). */
-function chooseFolder(onFound: (sets: PhotoSet[]) => void) {
-  const input = h('input', { type: 'file', style: 'display:none' }) as HTMLInputElement;
-  input.webkitdirectory = true;
-  input.multiple = true;
-  input.addEventListener('change', () => { onFound(findPhotoSets([...(input.files ?? [])])); input.remove(); });
+/** Opens the browser's file or folder picker; files once chosen (not called when cancelled). */
+function pick(opts: { folder?: boolean; accept?: string }, onPicked: (files: File[]) => void) {
+  const input = h('input', { type: 'file', style: 'display:none', ...(opts.accept ? { accept: opts.accept } : {}) }) as HTMLInputElement;
+  if (opts.folder) { input.webkitdirectory = true; input.multiple = true; }
+  input.addEventListener('change', () => { const files = [...(input.files ?? [])]; input.remove(); if (files.length) onPicked(files); });
+  input.addEventListener('cancel', () => input.remove());
   document.body.append(input);
   input.click();
 }
 
-const summary = (s: PhotoSet) => `${fmtInt(s.photos.size)} ${t('photos.count')}, ${fmtBytes(s.bytes)}`;
+const summary = (n: number, bytes: number) => `${fmtInt(n)} ${t('photos.count')}, ${fmtBytes(bytes)}`;
+
+export interface PhotoChooser {
+  element: HTMLElement;
+  /** undefined: not chosen yet; else the photos, checked against the scan's extent as known now, or an error text. */
+  result(): Promise<PhotoSet | undefined | { error: string }>;
+}
+
+/** One scan's photos in two steps. extent: the scan's extent when known (null: only the photo names are checked). */
+export function photoChooser(extent: () => Promise<Extent | null>, onChange: () => void = () => {}): PhotoChooser {
+  let folder: { photos: Map<string, File>; bytes: number } | null = null;
+  let traj: { file: File; rows: TrajPhoto[] } | null = null;
+  let error = '';
+  const info = h('div', { class: 'dim photo-info' });
+  const trajBtn = h('button', { class: 'btn', type: 'button', hidden: true }, t('photos.chooseTraj')) as HTMLButtonElement;
+
+  const check = async (): Promise<PhotoSet | undefined | { error: string }> => {
+    if (error) return { error };
+    if (!folder || !traj) return undefined;
+    const problem = checkPhotos(traj.rows, folder.photos, await extent());
+    if (problem) return { error: t(problem === 'mismatch' ? 'photos.mismatch' : 'photos.elsewhere') };
+    return { traj: traj.file, photos: folder.photos, bytes: folder.bytes };
+  };
+  const draw = async () => {
+    trajBtn.hidden = !folder;
+    const r = await check();
+    info.className = r && 'error' in r ? 'error-text photo-info' : 'dim photo-info';
+    info.textContent = r && 'error' in r ? r.error
+      : !folder ? t('photos.steps')
+        : !traj ? `${summary(folder.photos.size, folder.bytes)}. ${t('photos.needTraj')}`
+          : `${summary(folder.photos.size, folder.bytes)}, img_traj.csv ✓`;
+    onChange();
+  };
+  const setTraj = async (file: File) => {
+    if (file.name !== 'img_traj.csv') { error = t('photos.notTraj').replace('{file}', file.name); traj = null; return; }
+    const rows = readTraj(await file.text());
+    if (!rows.length) { error = t('photos.notTraj').replace('{file}', file.name); traj = null; return; }
+    traj = { file, rows };
+  };
+
+  const folderBtn = h('button', { class: 'btn', type: 'button', onclick: () => pick({ folder: true }, async (files) => {
+    error = ''; folder = null; traj = null;
+    const r = photosInFolder(files);
+    if ('error' in r) error = t(r.error === 'several' ? 'photos.several' : 'photos.noneFound');
+    else {
+      folder = { photos: r.photos, bytes: r.bytes };
+      if (r.traj) await setTraj(r.traj); // a whole result folder was chosen: img_traj.csv came with it
+    }
+    void draw();
+  }) }, t('photos.chooseImages'));
+  trajBtn.addEventListener('click', () => pick({ accept: '.csv' }, async ([file]) => {
+    error = '';
+    await setTraj(file);
+    void draw();
+  }));
+  void draw();
+  return { element: h('div', { class: 'photo-chooser' }, h('div', { class: 'btn-pair' }, folderBtn, trajBtn), info), result: check };
+}
 
 export interface PhotoPicker {
   element: HTMLElement;
-  /** undefined: not answered yet; null: no photos; else the photos found for a scan of this name (or an error text). */
-  value(scanName: string): PhotoSet | null | undefined | { error: string };
+  /** undefined: not answered yet; null: no photos; else the photos (or an error text). */
+  value(): Promise<PhotoSet | null | undefined | { error: string }>;
 }
 
-/** "Do you have the photos for this scan?" in the scan upload dialog. */
-export function photoPicker(): PhotoPicker {
+/** "Do you have the photos for this scan?" in the scan upload dialog. extent: of the scan files chosen there. */
+export function photoPicker(extent: () => Promise<Extent | null>): PhotoPicker {
   let answer: 'yes' | 'no' | undefined;
-  let sets: PhotoSet[] = [];
-  const info = h('div', { class: 'dim', style: 'font-size:12px;min-height:18px;margin-top:4px' });
+  const chooser = photoChooser(extent);
   const choice = h('div', { class: 'btn-pair' });
+  const holder = h('div', {});
   const draw = () => {
     // Two plain buttons; the chosen answer is the highlighted one.
-    const pick = (v: 'yes' | 'no') => {
-      answer = v;
-      if (v === 'yes') {
-        chooseFolder((found) => {
-          sets = found;
-          info.className = found.length ? 'dim' : 'error-text';
-          info.textContent = !found.length ? t('photos.noneFound')
-            : found.length === 1 ? `${found[0].name}: ${summary(found[0])}`
-              : t('photos.foundSeveral').replace('{n}', String(found.length));
-        });
-      } else { sets = []; info.textContent = ''; }
-      draw();
-    };
     const btn = (v: 'yes' | 'no') => h('button', { class: `btn${answer === v ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(answer === v),
-      onclick: () => pick(v) }, t(v === 'yes' ? 'photos.yes' : 'photos.no'));
+      onclick: () => { answer = v; draw(); } }, t(v === 'yes' ? 'photos.yes' : 'photos.no'));
     choice.replaceChildren(btn('yes'), btn('no'));
+    holder.replaceChildren(...(answer === 'yes' ? [chooser.element] : []));
   };
   draw();
   return {
-    element: h('div', {}, choice, info),
-    value: (scanName) => {
-      if (answer === 'no') return null;
-      if (answer !== 'yes' || !sets.length) return undefined;
-      const m = matchSets(sets, [{ id: 0, name: scanName }], { single: true }).find((x) => x.scanId === 0);
-      return m ? m.set : { error: t('photos.wrongFolder').replace(/\{scan\}/g, scanName) };
-    },
+    element: h('div', {}, choice, holder),
+    value: async () => (answer === 'no' ? null : answer === 'yes' ? chooser.result() : undefined),
   };
 }
 
+const extentOf = (s: Scan): Extent | null => (s.min && s.max ? { min: s.min, max: s.max } : null);
+
 /**
- * Add photos (masters): choose a folder, see which scans of the project its photos belong to (and what the server
- * already has), upload the ticked ones one after another. only: the camera button of one scan.
+ * Add photos (masters): a row for each scan (only: the camera button of one scan) with what the server already has;
+ * choose the photos of the ones to send and upload them, one scan after another.
  */
 export function openPhotosDialog(projectId: number, scans: Scan[], only: Scan | null, onUploaded: (scanName: string) => void) {
-  const rows = h('div', { class: 'photo-sets' });
   const err = h('div', { class: 'error-text' });
   const go = h('button', { class: 'btn primary', disabled: true }, t('photos.upload')) as HTMLButtonElement;
-  let picked: { set: PhotoSet; scan: Scan | null; tick: HTMLInputElement | null }[] = [];
-  let counts = new Map<number, { count: number; expected: number }>();
-  void api.photoSummary(projectId).then((r) => { counts = new Map(r.scans.map((s) => [s.scanId, s])); draw(); }, () => {});
-
-  const draw = () => {
-    rows.replaceChildren(...picked.map((p) => {
-      const c = p.scan ? counts.get(p.scan.id) : undefined;
-      const complete = !!c && c.expected === p.set.photos.size && c.count === c.expected;
-      const state = !p.scan ? t('photos.noScan')
-        : complete ? t('photos.onServer')
-          : c && c.count ? t('photos.partial').replace('{n}', fmtInt(c.count)).replace('{all}', fmtInt(c.expected)) : '';
-      if (p.tick && p.tick.dataset.init !== '1') { p.tick.checked = !!p.scan && !complete; p.tick.dataset.init = '1'; }
-      return h('label', { class: `photo-set${p.scan ? '' : ' off'}` },
-        p.tick ?? h('span', {}),
-        h('div', { class: 'photo-set-main' },
-          h('div', { class: 'mono' }, p.set.name),
-          h('div', { class: 'faint' }, `${p.scan ? `→ ${p.scan.name}` : ''}${p.scan ? ' · ' : ''}${summary(p.set)}${state ? ` · ${state}` : ''}`)));
+  const rows = (only ? [only] : scans).map((scan) => {
+    const stateText = h('span', {});
+    const r = { scan, stateText, chooser: null as unknown as PhotoChooser, ready: false };
+    r.chooser = photoChooser(async () => extentOf(scan), () => void r.chooser.result().then((x) => {
+      r.ready = !!x && !('error' in x);
+      update();
     }));
-    go.disabled = !picked.some((p) => p.tick?.checked);
-    const n = picked.filter((p) => p.tick?.checked).length;
+    return r;
+  });
+  const update = () => {
+    const n = rows.filter((r) => r.ready).length;
+    go.disabled = !n;
     go.textContent = n > 1 ? t('photos.uploadN').replace('{n}', String(n)) : t('photos.upload');
   };
-
-  const choose = () => chooseFolder((sets) => {
-    err.textContent = '';
-    const targets = only ? [only] : scans;
-    const matched = matchSets(sets, targets, { single: !!only });
-    picked = (only ? matched.filter((m) => m.scanId === only.id) : matched).map((m) => {
-      const scan = targets.find((s) => s.id === m.scanId) ?? null;
-      const tick = scan ? h('input', { type: 'checkbox' }) as HTMLInputElement : null;
-      tick?.addEventListener('change', () => draw());
-      return { set: m.set, scan, tick };
-    });
-    if (!sets.length) err.textContent = t('photos.noneFound');
-    else if (only && !picked.length) err.textContent = t('photos.wrongFolder').replace(/\{scan\}/g, only.name);
-    draw();
-  });
+  void api.photoSummary(projectId).then((res) => {
+    for (const r of rows) {
+      const c = res.scans.find((s) => s.scanId === r.scan.id);
+      r.stateText.textContent = !c || !c.count ? '' : c.count === c.expected ? ` · ${t('photos.onServer')}`
+        : ` · ${t('photos.partial').replace('{n}', fmtInt(c.count)).replace('{all}', fmtInt(c.expected))}`;
+    }
+  }, () => {});
 
   const d = modal({
     title: only ? `${t('photos.add')}: ${only.name}` : t('photos.add'),
     body: h('div', { class: 'photos-dialog' },
-      h('button', { class: 'btn', type: 'button', onclick: choose }, t('photos.chooseFolderBtn')),
-      rows, err),
+      h('div', { class: 'dim' }, t('photos.addAllHint')),
+      h('div', { class: 'photo-sets' }, ...rows.map((r) => h('div', { class: 'photo-set' },
+        h('div', { class: 'photo-set-main' }, h('div', { class: 'mono' }, r.scan.name, h('span', { class: 'faint' }, r.stateText)), r.chooser.element)))),
+      err),
     actions: [h('button', { class: 'btn', onclick: () => d.close() }, t('common.cancel')), go],
   });
-  go.addEventListener('click', () => {
-    const todo = picked.filter((p) => p.scan && p.tick?.checked);
-    for (const p of todo) startPhotoUpload(projectId, p.scan!, p.set, () => onUploaded(p.scan!.name));
+  go.addEventListener('click', async () => {
+    const todo: { scan: Scan; set: PhotoSet }[] = [];
+    for (const r of rows.filter((x) => x.ready)) {
+      const x = await r.chooser.result();
+      if (!x) continue;
+      if ('error' in x) { err.textContent = `${r.scan.name}: ${x.error}`; return; }
+      todo.push({ scan: r.scan, set: x });
+    }
+    for (const x of todo) startPhotoUpload(projectId, x.scan, x.set, () => onUploaded(x.scan.name));
     if (todo.length) toast(t('scans.uploadStarted'));
     d.close();
   });

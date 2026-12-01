@@ -1,15 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { batches, findPhotoSets, matchSets, poseLinesOnly } from '../src/photoset.ts';
+import { batches, checkPhotos, lasExtent, photosInFolder, readTraj } from '../src/photoset.ts';
 
 const f = (webkitRelativePath: string, size = 10) => ({ name: webkitRelativePath.split('/').pop()!, webkitRelativePath, size });
 
 const A = 'motesice2311-2_2026-11-23-112219';
-const B = 'motesice2311-3_2026-11-23-113658';
+/** A scan's result folder as Lixel Studio writes it, under base. */
 const result = (base: string, name: string) => [
   f(`${base}/${name}/map_config.json`),
   f(`${base}/${name}/${name}.las`, 7_000_000_000),
   f(`${base}/${name}/img_traj.csv`),
+  f(`${base}/${name}/img_traj_rpy.csv`),
   f(`${base}/${name}/images/camera_0/1.5.jpg`, 400),
   f(`${base}/${name}/images/camera_1/1.5.jpg`, 500),
   f(`${base}/${name}/images/camera_1/thumbs.db`),
@@ -18,56 +19,90 @@ const result = (base: string, name: string) => [
   f(`${base}/${name}/perspective/images/camera_0/1.5_0.jpg`, 100),
 ];
 
-describe('findPhotoSets', () => {
-  it('finds the fisheye photos (all round) of a scan\'s result folder, named after that folder', () => {
-    const sets = findPhotoSets(result('P2/ResultData_0', A));
-    assert.equal(sets.length, 1);
-    const s = sets[0];
-    assert.equal(s.name, A);
-    assert.equal(s.kind, 'fisheye');
-    assert.equal(s.index.traj?.webkitRelativePath, `P2/ResultData_0/${A}/img_traj.csv`);
-    assert.deepEqual([...s.photos.keys()], ['camera_0__1.5.jpg', 'camera_1__1.5.jpg']);
-    assert.equal(s.bytes, 900);
+describe('photosInFolder', () => {
+  it('takes the two fisheyes from the images folder (the browser lists only that folder)', () => {
+    const r = photosInFolder([f('images/camera_0/1.5.jpg', 400), f('images/camera_1/1.5.jpg', 500), f('images/camera_1/thumbs.db')]);
+    assert.ok(!('error' in r));
+    assert.deepEqual([...r.photos.keys()], ['camera_0__1.5.jpg', 'camera_1__1.5.jpg']);
+    assert.equal(r.bytes, 900);
+    assert.equal(r.traj, null); // asked for in a second step
   });
 
-  it('finds every scan in a folder of several (a whole job), in name order', () => {
-    const sets = findPhotoSets([...result('Motesice 2/P3/R', B), ...result('Motesice 2/P2/R', A)]);
-    assert.deepEqual(sets.map((s) => s.name), [A, B]);
+  it('also takes a scan\'s whole result folder: img_traj.csv is found, the perspective views are left out', () => {
+    const r = photosInFolder(result('R', A));
+    assert.ok(!('error' in r));
+    assert.deepEqual([...r.photos.keys()], ['camera_0__1.5.jpg', 'camera_1__1.5.jpg']);
+    assert.equal(r.traj?.webkitRelativePath, `R/${A}/img_traj.csv`);
   });
 
-  it('falls back to the perspective views where there are no fisheyes', () => {
-    const files = result('x', A).filter((x) => !x.webkitRelativePath.includes('img_traj') && !x.webkitRelativePath.includes(`${A}/images/`));
-    const [s] = findPhotoSets(files);
-    assert.equal(s.kind, 'perspective');
-    assert.ok(s.index.cameras && s.index.images && s.index.mapConfig);
-    assert.deepEqual([...s.photos.keys()], ['camera_0__1.5_0.jpg']);
-  });
-
-  it('finds nothing in a folder without photos', () => {
-    assert.deepEqual(findPhotoSets([f('a/b.las'), f('a/img_traj.csv')]), []);
+  it('refuses a folder with several scans\' photos (which scan would they be?) and one without photos', () => {
+    assert.deepEqual(photosInFolder([...result('j/P2', A), ...result('j/P3', 'other')]), { error: 'several' });
+    assert.deepEqual(photosInFolder([f('a/b.las'), f('a/img_traj.csv')]), { error: 'none' });
+    assert.deepEqual(photosInFolder([f(`${A}/perspective/images/camera_0/1.5_0.jpg`)]), { error: 'none' });
   });
 });
 
-describe('matchSets', () => {
-  const sets = findPhotoSets([...result('j/P2', A), ...result('j/P3', B)]);
-  it('pairs each scan named like a Lixel capture with the photos of that name', () => {
-    const m = matchSets(sets, [{ id: 1, name: B }, { id: 2, name: 'Drone P1' }, { id: 3, name: `${A}.laz` }]);
-    assert.deepEqual(m.map((x) => [x.set.name, x.scanId]), [[A, 3], [B, 1]]);
+const TRAJ = [
+  '# Image list with transform from camera to world',
+  '# timestamp imgname TX TY TZ QX QY QZ QW',
+  '1.5 camera_0/1.5.jpg -474236.88 -1180955.22 264.8 -0.48 0.45 -0.47 0.57',
+  '1.5 camera_1/1.5.jpg -474236.90 -1180955.30 264.8 -0.48 0.45 -0.47 0.57',
+  '2.5 camera_0/2.5.jpg -474240.10 -1180950.00 264.9 -0.48 0.45 -0.47 0.57\r',
+  'not a photo line',
+  '',
+].join('\n');
+
+describe('readTraj', () => {
+  it('reads each photo\'s name (as uploaded) and where it was taken', () => {
+    assert.deepEqual(readTraj(TRAJ), [
+      { name: 'camera_0__1.5.jpg', x: -474236.88, y: -1180955.22 },
+      { name: 'camera_1__1.5.jpg', x: -474236.90, y: -1180955.30 },
+      { name: 'camera_0__2.5.jpg', x: -474240.10, y: -1180950.00 },
+    ]);
   });
-  it('leaves photos without a scan of their name unpaired', () => {
-    const m = matchSets(sets, [{ id: 1, name: B }]);
-    assert.deepEqual(m.map((x) => [x.set.name, x.scanId]), [[A, null], [B, 1]]);
-  });
-  it('pairs the only photos found with the only scan asked about, whatever its name', () => {
-    const one = findPhotoSets(result('j/P2', A));
-    assert.deepEqual(matchSets(one, [{ id: 7, name: 'Hlavná ulica' }], { single: true }).map((x) => x.scanId), [7]);
+
+  it('finds no photos in another file (img_traj_rpy.csv has other columns)', () => {
+    assert.deepEqual(readTraj('# t name x y z roll pitch yaw\n1.5 camera_0/1.5.jpg 1 2 3 4 5 6\n'), []);
   });
 });
 
-describe('poseLinesOnly', () => {
-  it('keeps the header and the pose lines, drops the 2D observations', () => {
-    const txt = '# a\n1 1 0 0 0 1 2 3 0 camera_0/a.jpg\n1.5 2.5 7 3.5 4.5 -1\r\n2 1 0 0 0 1 2 3 0 camera_0/b.jpg\n\n';
-    assert.equal(poseLinesOnly(txt), '# a\n1 1 0 0 0 1 2 3 0 camera_0/a.jpg\n2 1 0 0 0 1 2 3 0 camera_0/b.jpg\n');
+describe('checkPhotos', () => {
+  const traj = readTraj(TRAJ);
+  const have = (...names: string[]) => new Map(names.map((n) => [n, f(n)]));
+  const scan = { min: [-474300, -1181000, 200], max: [-474200, -1180900, 300] };
+
+  it('passes the photos img_traj.csv lists, taken on the scan', () => {
+    assert.equal(checkPhotos(traj, have('camera_0__1.5.jpg', 'camera_1__1.5.jpg', 'camera_0__2.5.jpg'), scan), null);
+    assert.equal(checkPhotos(traj, have('camera_0__1.5.jpg', 'camera_1__1.5.jpg'), scan), null); // most of them
+  });
+
+  it('refuses photos that are not the ones img_traj.csv lists (another scan\'s images folder)', () => {
+    assert.equal(checkPhotos(traj, have('camera_0__9.jpg', 'camera_1__9.jpg', 'camera_0__1.5.jpg'), scan), 'mismatch');
+    assert.equal(checkPhotos([], have('camera_0__1.5.jpg'), scan), 'mismatch');
+  });
+
+  it('refuses photos taken away from the scan (the photos of another scan); 30 m around it still counts', () => {
+    const all = have('camera_0__1.5.jpg', 'camera_1__1.5.jpg', 'camera_0__2.5.jpg');
+    assert.equal(checkPhotos(traj, all, { min: [-474000, -1180800, 0], max: [-473900, -1180700, 9] }), 'elsewhere');
+    assert.equal(checkPhotos(traj, all, { min: [-474215, -1180940, 0], max: [-474100, -1180800, 9] }), null);
+  });
+
+  it('skips the place check when the scan\'s extent is not known (an E57 being uploaded)', () => {
+    assert.equal(checkPhotos(traj, have('camera_0__1.5.jpg', 'camera_1__1.5.jpg', 'camera_0__2.5.jpg'), null), null);
+  });
+});
+
+describe('lasExtent', () => {
+  it('reads a LAS or LAZ file\'s extent from its header', () => {
+    const b = new DataView(new ArrayBuffer(227));
+    'LASF'.split('').forEach((c, i) => b.setUint8(i, c.charCodeAt(0)));
+    [[179, 10.5], [187, 1.5], [195, 20.5], [203, 2.5], [211, 30.5], [219, 3.5]].forEach(([o, v]) => b.setFloat64(o, v, true));
+    assert.deepEqual(lasExtent(b.buffer), { min: [1.5, 2.5, 3.5], max: [10.5, 20.5, 30.5] });
+  });
+
+  it('knows nothing of another file', () => {
+    assert.equal(lasExtent(new ArrayBuffer(227)), null);
+    assert.equal(lasExtent(new ArrayBuffer(10)), null);
   });
 });
 

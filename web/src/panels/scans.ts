@@ -3,6 +3,7 @@
 import { fmtDuration, parseProgress } from '../progress';
 import { dismissUpload, onUploadsChanged, startPhotoUpload, startUpload, uploadsFor, type Upload } from '../uploads';
 import { openPhotosDialog, photoPicker } from '../photopicker';
+import { LAS_HEADER_BYTES, lasExtent, type Extent } from '../photoset';
 import { findDuplicate } from '../scandupes';
 import { Camera, Eye, EyeOff, Focus, MoreHorizontal, Plus, RotateCcw, Upload as UploadIcon, X } from 'lucide';
 import { api, type Project, type Scan, type ScanKind, type User } from '../api';
@@ -283,7 +284,15 @@ export class ScansPanel {
     const kind = this.kindSelect('drone');
     const info = h('div', { class: 'dim', style: 'font-size:12px;min-height:18px' });
     const err = h('div', { class: 'error-text' });
-    const photos = photoPicker();
+    // The photos are checked against the extent in the chosen scan files' headers (LAS and LAZ have it).
+    const photos = photoPicker(async () => {
+      const list = [...(files.files ?? [])];
+      if (!list.length) return null;
+      const all = await Promise.all(list.map(async (f) => lasExtent(await f.slice(0, LAS_HEADER_BYTES).arrayBuffer())));
+      if (all.some((e) => !e)) return null;
+      const ex = all as Extent[];
+      return { min: [0, 1, 2].map((i) => Math.min(...ex.map((e) => e.min[i]))), max: [0, 1, 2].map((i) => Math.max(...ex.map((e) => e.max[i]))) };
+    });
     const go = h('button', { class: 'btn primary' }, t('scans.add')) as HTMLButtonElement;
     // The same scan twice in the project: said plainly before anything is sent (the server refuses it as well).
     const dupe = h('div', { class: 'dupe-warning', hidden: true });
@@ -310,12 +319,11 @@ export class ScansPanel {
         field(t('photos.question'), photos.element), err),
       actions: [h('button', { class: 'btn', onclick: () => d.close() }, t('common.cancel')), go],
     });
-    go.addEventListener('click', () => {
+    go.addEventListener('click', async () => {
       const list = [...(files.files ?? [])];
       if (!list.length) { err.textContent = t('scans.chooseFiles'); return; }
       if (checkDupe()) return;
-      const scanName = name.value.trim() || (list.length === 1 ? list[0].name.replace(/\.(las|laz)$/i, '') : '');
-      const set = photos.value(scanName);
+      const set = await photos.value();
       if (set === undefined) { err.textContent = t('photos.answer'); return; }
       if (set && 'error' in set) { err.textContent = set.error; return; }
       // The upload runs on in the background: it shows in this panel, a click there gives the details.

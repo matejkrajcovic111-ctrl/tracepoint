@@ -1,76 +1,93 @@
-// The photos of scans in Lixel Studio's result folders (chosen with a folder picker: one scan's folder, or a whole job
-// with many). Each scan's result folder <name>/ holds the K1's two fisheyes, images/camera_k/<time>.jpg, with their
-// poses in img_traj.csv (all round: preferred), and the six perspective views cut from them, perspective/images/...
-// with perspective/cameras.txt, images.txt and map_config.json beside perspective/.
+// A scan's photos, chosen from Lixel Studio's result folder of that scan: the K1's two fisheyes,
+// images/camera_k/<time>.jpg, and where each was taken, img_traj.csv beside images/.
+//
+// The browser lists every file under the folder chosen before the page sees any of them, and a job folder holds
+// tens of thousands (the perspective views cut from the fisheyes, three times as many); a browser can stall or crash
+// on that. So the folder to choose is images/ itself, and img_traj.csv comes in a second step. A scan's whole result
+// folder still works (img_traj.csv is then found in it); a folder with several scans does not: nothing in the
+// paths would say which scan the photos are of.
 interface Picked { name: string; webkitRelativePath: string; size: number }
 
 export interface PhotoSet<F extends Picked = File> {
-  /** The result folder's name (Lixel names it like the scan: <name>_YYYY-MM-DD-hhmmss). */
-  name: string;
-  kind: 'fisheye' | 'perspective';
-  index: { traj?: F; cameras?: F; images?: F; mapConfig?: F };
+  /** img_traj.csv: the photos' names and poses. */
+  traj: F;
   /** Upload name (camera_k__file.jpg) → file. */
   photos: Map<string, F>;
   bytes: number;
 }
 
-const PHOTO = /^camera_\d{1,2}\/[A-Za-z0-9._-]{1,120}\.jpg$/;
-const path = (x: Picked) => x.webkitRelativePath || x.name;
+/** A photo and the place it was taken (national grid), from img_traj.csv. */
+export interface TrajPhoto { name: string; x: number; y: number }
+export interface Extent { min: number[]; max: number[] }
 
-function photosUnder<F extends Picked>(files: F[], dir: string) {
+const PHOTO = /^(?:(.*)\/)?(camera_\d{1,2})\/([A-Za-z0-9._-]{1,120}\.jpg)$/;
+const path = (x: Picked) => x.webkitRelativePath || x.name;
+const inPerspective = (p: string) => /(^|\/)perspective\//.test(p);
+
+/**
+ * The fisheye photos among the files of a chosen folder (perspective views left out), and img_traj.csv if the folder
+ * had it. error: none (no photos) or several (photos of more than one scan).
+ */
+export function photosInFolder<F extends Picked>(files: F[]): { photos: Map<string, F>; bytes: number; traj: F | null } | { error: 'none' | 'several' } {
   const photos = new Map<string, F>();
+  const dirs = new Set<string>();
+  const trajs: F[] = [];
   let bytes = 0;
   for (const x of files) {
     const p = path(x);
-    if (!p.startsWith(dir)) continue;
-    const rel = p.slice(dir.length);
-    if (!PHOTO.test(rel)) continue;
-    photos.set(rel.replace('/', '__'), x);
+    if (inPerspective(p)) continue;
+    if (p.split('/').pop() === 'img_traj.csv') { trajs.push(x); continue; }
+    const m = PHOTO.exec(p);
+    if (!m) continue;
+    dirs.add(m[1] ?? '');
+    photos.set(`${m[2]}__${m[3]}`, x);
     bytes += x.size;
   }
-  return { photos, bytes };
+  if (!photos.size) return { error: 'none' };
+  if (dirs.size > 1 || trajs.length > 1) return { error: 'several' };
+  return { photos, bytes, traj: trajs[0] ?? null };
 }
 
-/** Every scan's photos among the files picked, in name order. */
-export function findPhotoSets<F extends Picked>(files: F[]): PhotoSet<F>[] {
-  const byPath = new Map(files.map((x) => [path(x), x]));
-  const bases = new Set<string>();
-  for (const x of files) {
-    const m = /^(.*\/)?(img_traj\.csv|perspective\/cameras\.txt)$/.exec(path(x));
-    if (m) bases.add(m[1] ?? '');
+/** The photos img_traj.csv lists (timestamp, camera_k/file.jpg, x y z, quaternion), named as they are uploaded. */
+export function readTraj(text: string): TrajPhoto[] {
+  const out: TrajPhoto[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const t = line.trim().split(/\s+/);
+    if (t.length !== 9 || !/^camera_\d{1,2}\/[A-Za-z0-9._-]{1,120}\.jpg$/.test(t[1])) continue;
+    const x = Number(t[2]), y = Number(t[3]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    out.push({ name: t[1].replace('/', '__'), x, y });
   }
-  const out: PhotoSet<F>[] = [];
-  for (const base of bases) {
-    const name = base.replace(/\/$/, '').split('/').pop() || 'photos';
-    const traj = byPath.get(`${base}img_traj.csv`);
-    if (traj) {
-      const { photos, bytes } = photosUnder(files, `${base}images/`);
-      if (photos.size) { out.push({ name, kind: 'fisheye', index: { traj }, photos, bytes }); continue; }
-    }
-    const cameras = byPath.get(`${base}perspective/cameras.txt`), images = byPath.get(`${base}perspective/images.txt`);
-    const mapConfig = byPath.get(`${base}map_config.json`);
-    if (cameras && images && mapConfig) {
-      const { photos, bytes } = photosUnder(files, `${base}perspective/images/`);
-      if (photos.size) out.push({ name, kind: 'perspective', index: { cameras, images, mapConfig }, photos, bytes });
-    }
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  return out;
 }
 
-const bare = (s: string) => s.trim().replace(/\.(las|laz|e57)$/i, '').toLowerCase();
+/** How far around a scan's extent its photos may be taken (the scanner can stand at the edge of what it keeps). */
+const MARGIN_M = 30;
 
 /**
- * Which scan each photo set belongs to: the scan of the same name (Lixel names the scan file like its result folder),
- * or null. single: the photos were picked for one scan, so when exactly one set was found it is that scan's.
+ * Whether the chosen photos fit: 'mismatch' when the folder lacks most of the photos img_traj.csv lists (another
+ * scan's images folder), 'elsewhere' when most were taken away from the scan's extent (another scan's photos), else
+ * null. Without a known extent only the first is checked.
  */
-export function matchSets<F extends Picked>(sets: PhotoSet<F>[], scans: { id: number; name: string }[], { single = false } = {}): { set: PhotoSet<F>; scanId: number | null }[] {
-  if (single && sets.length === 1 && scans.length === 1) return [{ set: sets[0], scanId: scans[0].id }];
-  return sets.map((set) => ({ set, scanId: scans.find((s) => bare(s.name) === bare(set.name))?.id ?? null }));
+export function checkPhotos(traj: TrajPhoto[], photos: Map<string, unknown>, extent: Extent | null): 'mismatch' | 'elsewhere' | null {
+  const found = traj.filter((p) => photos.has(p.name)).length;
+  if (!traj.length || found < traj.length / 2) return 'mismatch';
+  if (!extent) return null;
+  const near = traj.filter((p) => p.x >= extent.min[0] - MARGIN_M && p.x <= extent.max[0] + MARGIN_M
+    && p.y >= extent.min[1] - MARGIN_M && p.y <= extent.max[1] + MARGIN_M).length;
+  return near < traj.length * 0.9 ? 'elsewhere' : null;
 }
 
-/** images.txt without its 2D observation lines (most of the file): the server needs only the poses. */
-export function poseLinesOnly(text: string): string {
-  return text.split(/\r?\n/).filter((l) => l.startsWith('#') || l.trim().split(/\s+/).length === 10).map((l) => `${l}\n`).join('');
+/** Bytes of a LAS/LAZ header needed for its extent. */
+export const LAS_HEADER_BYTES = 227;
+
+/** A LAS or LAZ file's extent from its header (null for another file). */
+export function lasExtent(header: ArrayBuffer): Extent | null {
+  if (header.byteLength < LAS_HEADER_BYTES) return null;
+  const v = new DataView(header);
+  if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'LASF') return null;
+  const d = (o: number) => v.getFloat64(o, true);
+  return { min: [d(187), d(203), d(219)], max: [d(179), d(195), d(211)] };
 }
 
 /** Consecutive groups of at most maxCount items and about maxBytes (an item larger than that goes alone). */

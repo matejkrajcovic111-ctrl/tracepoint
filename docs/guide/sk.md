@@ -65,14 +65,19 @@ Lixel K1 robí na každom mieste dve fotky „rybie oko“; Lixel Studio ich ukl
 (`FINISHED\<zákazka>\P2\ResultData<sken>_0\<sken>`, priečinky `images\camera_0` a `images\camera_1`, ich polohy v
 `img_traj.csv`). tracepoint ich posiela v plnej veľkosti (4000 × 3000 px), čo najostrejšie pre fotky v 3D pohľade.
 
-- Pri pridaní skenu **Áno, vybrať priečinok…** vezme priečinok s výsledkami tohto skenu alebo ktorýkoľvek nad ním
-  (aj priečinok zákazky s viacerými skenmi): fotky skenu s rovnakým názvom sa nájdu vnútri a nahrajú sa po skene.
-- **Fotky** hore v paneli Projekt: vyberte ľubovoľný priečinok, jedného skenu alebo celej zákazky (napr.
-  `FINISHED\Kanalizacia0311`). Každý sken nájdený vnútri sa priradí k skenu s rovnakým názvom v projekte a vypíše sa
-  s tým, čo už server má; zaškrtnite, čo poslať, a stlačte **Nahrať fotky**. Tlačidlo s fotoaparátom v riadku skenu
-  urobí to isté pre jeden sken.
+Fotky skenu sa vyberajú v dvoch krokoch: najprv jeho **priečinok images…**, potom **img_traj.csv…**, súbor vedľa
+tohto priečinka. Vyberte priamo priečinok images, nie priečinok nad ním: prehliadač vypíše každý súbor vo vybranom
+priečinku skôr, než ich tracepoint uvidí, a priečinok zákazky ich má desaťtisíce (perspektívnych pohľadov z Lixel
+Studia je trikrát viac ako fotiek), čo môže prehliadač zaseknúť alebo až zhodiť. Celý priečinok s výsledkami skenu
+funguje tiež, len pomalšie; img_traj.csv sa vtedy nájde sám.
 
-Prehliadač sa raz opýta, či smie priečinok čítať; číta sa len fotky a ich súbory polôh, nikdy súbory skenu vedľa nich.
+- Pri pridaní skenu odpovedzte **Áno, vybrať ich** a vyberte oboje; fotky sa nahrajú po skene.
+- **Fotky** hore v paneli Projekt vypíšu skeny projektu s tým, čo už server má; vyberte fotky skenov, ktoré chcete
+  poslať, a stlačte **Nahrať fotky**. Tlačidlo s fotoaparátom v riadku skenu urobí to isté pre jeden sken.
+
+Pred odoslaním tracepoint skontroluje, že sú to fotky, ktoré uvádza img_traj.csv, a že vznikli na tomto skene (do
+30 m od jeho mračna), takže fotky iného skenu odmietne. Prehliadač sa raz opýta, či smie priečinok čítať; čítajú sa
+len fotky, nikdy súbory skenu.
 Fotky počkajú, kým sa sken nahráva alebo prevádza, a potom pokračujú samy. Opätovný výber priečinka pošle len to, čo
 server ešte nemá, čím sa dokončí aj prerušené nahrávanie. Riadok skenu ukazuje, koľko má fotiek (oranžovo, kým
 niektoré chýbajú). Fotky ostávajú so skenom aj v koši.

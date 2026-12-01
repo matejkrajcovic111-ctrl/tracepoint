@@ -3,6 +3,16 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
+## Unreleased
+
+### Choosing scan photos
+- Photos are chosen in two steps, the scan's images folder and then img_traj.csv, instead of one folder at any
+  level. A browser lists every file under a chosen folder first; a job folder with tens of thousands of files
+  (Lixel Studio's perspective views) could crash it.
+- Before sending, the photos are checked against img_traj.csv and against the scan's extent (from the server, or the
+  LAS/LAZ header when the scan is being added), so another scan's photos are refused.
+- The Photos dialog lists the project's scans, each with its own choice of photos.
+
 ## 1.0.0 · 2026-12-01
 
 The first public release.

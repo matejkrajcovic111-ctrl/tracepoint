@@ -6,7 +6,7 @@ import { en, sk } from '../src/texts.ts';
 import { localizeServerMessage } from '../src/servermsg.ts';
 
 // Texts that are the same in both languages on purpose.
-const SAME = new Set(['app.name', 'bin.daysShort', 'display.shape.paraboloid', 'display.color.rgb', 'display.edl', 'scans.kind.slam', 'panel.cad']);
+const SAME = new Set(['app.name', 'bin.daysShort', 'display.shape.paraboloid', 'display.color.rgb', 'display.edl', 'scans.kind.slam', 'panel.cad', 'photos.chooseTraj']);
 
 describe('interface texts', () => {
   it('has a Slovak text for every English one', () => {

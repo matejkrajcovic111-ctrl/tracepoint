@@ -67,16 +67,20 @@ The Lixel K1 takes two fisheye photos at every spot; Lixel Studio keeps them in 
 (`FINISHED\<job>\P2\ResultData<scan>_0\<scan>`, the folders `images\camera_0` and `images\camera_1`, with their
 positions in `img_traj.csv`). tracepoint sends them at full size (4000 × 3000 px), the sharpest the photo view can be.
 
-- When adding a scan, **Yes, choose the folder…** takes that scan's result folder or any folder above it (the job
-  folder with several scans works too): the photos of the scan with the same name are found inside and go up after
-  the scan.
-- **Photos** (Fotky) at the top of the Project panel: choose any folder, one scan's or a whole job's (e.g.
-  `FINISHED\Kanalizacia0311`). Every scan found inside is matched to the scan of the same name in the project and
-  listed with what the server already has; tick the ones to send and press **Upload photos**. The camera button on a
-  scan's row does the same for that one scan.
+A scan's photos are chosen in two steps: first its **images folder…**, then **img_traj.csv…**, the file beside that
+folder. Choose the images folder itself, not a folder above it: the browser lists every file in the folder you choose
+before tracepoint sees any, and a job folder holds tens of thousands (Lixel Studio's perspective views are three
+times as many as the photos), which can stall or even crash the browser. Choosing the scan's whole result folder also
+works, just more slowly; img_traj.csv is then found by itself.
 
-The browser asks once to allow reading the folder; only the photos and their position files are read, never the
-scan files beside them. Photos wait while a scan is being uploaded or converted and carry on by themselves after.
+- When adding a scan, answer **Yes, choose them** and choose the two; the photos go up after the scan.
+- **Photos** (Fotky) at the top of the Project panel lists the project's scans with what the server already has;
+  choose the photos for the scans to send and press **Upload photos**. The camera button on a scan's row does the same
+  for that one scan.
+
+Before anything is sent, tracepoint checks that the photos are the ones img_traj.csv lists and that they were taken
+on that scan (within 30 m of its cloud), so another scan's photos are refused. The browser asks once to allow reading
+the folder; only the photos are read, never the scan files. Photos wait while a scan is being uploaded or converted and carry on by themselves after.
 Choosing a folder again sends only what the server does not have yet, which also finishes an interrupted upload. A
 scan's row shows how many photos it has (orange while some are missing). Photos stay with the scan in the bin.
 

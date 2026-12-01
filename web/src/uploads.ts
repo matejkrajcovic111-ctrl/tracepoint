@@ -3,7 +3,7 @@
 import { api, type Scan, type ScanKind } from './api';
 import { t } from './i18n';
 import { Rate } from './progress';
-import { batches, poseLinesOnly, type PhotoSet } from './photoset';
+import { batches, type PhotoSet } from './photoset';
 import { diskBusy } from './uploadgate';
 
 export type UploadState = 'waiting' | 'uploading' | 'saving' | 'done' | 'failed' | 'cancelled';
@@ -142,12 +142,7 @@ export function startPhotoUpload(projectId: number, scan: { id: number; name: st
     await waitForQuietDisk(u, abort.signal);
     u.started = Date.now();
     const index = new FormData();
-    if (set.kind === 'fisheye') index.append('traj', set.index.traj!, 'img_traj.csv');
-    else {
-      index.append('cameras', set.index.cameras!, 'cameras.txt');
-      index.append('images', new Blob([poseLinesOnly(await set.index.images!.text())]), 'images.txt');
-      index.append('map_config', set.index.mapConfig!, 'map_config.json');
-    }
+    index.append('traj', set.traj, 'img_traj.csv');
     const { missing } = await api.uploadPhotoIndex(scan.id, index);
     const todo = missing.flatMap((n) => { const f = set.photos.get(n); return f ? [{ n, f, size: f.size }] : []; });
     // What the server already has counts as sent (progress in the photos' sizes on this computer).
