@@ -107,6 +107,11 @@ export class DisplayPanel {
           seg(COLOR_MODES, s.color, (v) => t(`display.color.${v}` as Key), (v) => this.set('color', v), (v) => available.includes(v), t('display.colorMissing')),
           shown !== s.color ? note(t('display.colorFallback')) : null,
           shown === 'classification' ? this.legend() : null,
+          // Unticked classes stay hidden in the other colour modes too: say so, with a way to show them again.
+          shown !== 'classification' && available.includes('classification') && s.hiddenClasses.length
+            ? h('div', { class: 'field faint' }, h('span', {}, t('display.classesHidden').replace('{}', String(s.hiddenClasses.length))),
+              h('button', { class: 'btn small', type: 'button', onclick: () => this.set('hiddenClasses', []) }, t('display.showAllClasses')))
+            : null,
           shown === 'height' ? this.heightOptions() : null,
           shown === 'scan' ? this.scanLegend() : null,
           slider(t('display.brightness'), s.brightness, BRIGHTNESS_RANGE, (v) => (v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)} %`),

@@ -45,3 +45,16 @@ it('adding the modes is idempotent', () => {
   m.updateShaderSource();
   assert.equal(m.vertexShader, once);
 });
+
+it('hides the unticked classes in every colour mode, not only in classification colours', () => {
+  const m = new PointCloudMaterial();
+  patchMaterial(m);
+  const v = m.vertexShader;
+  assert.match(v, /uniform int tpClassHide;/);
+  const main = v.indexOf('void main() {');
+  assert.ok(v.indexOf('in float classification;') >= 0 && v.indexOf('in float classification;') < main, 'classification attribute declared before main');
+  const cull = v.indexOf('((tpClassHide >> (int(classification + 0.5) & 31)) & 1) != 0', main);
+  assert.ok(cull > main, 'class cull inside main');
+  assert.ok(cull < v.indexOf('vColor', main), 'culled before any colour work');
+  assert.equal((m.uniforms as unknown as Record<string, { value: unknown }>).tpClassHide.value, 0);
+});

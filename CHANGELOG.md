@@ -3,6 +3,14 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
+## 1.0.3 · 2026-12-02
+
+### Point cloud
+
+- Classes unticked in the Classification legend stay hidden in RGB and every other colour mode, so a classified
+  cloud can be viewed in its real colours without, say, vehicles or pedestrians. The Display panel says how many
+  classes are hidden and **Show all** brings them back.
+
 ## 1.0.2 · 2026-12-02
 
 ### Work areas

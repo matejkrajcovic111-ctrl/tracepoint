@@ -89,7 +89,12 @@ export function addDeletionFilter(vertexShader: string): string {
   if (vertexShader.includes(DELETE_MARK)) return vertexShader;
   const main = /void main\(\) \{\n/;
   if (!main.test(vertexShader) || !/uniform mat4 modelMatrix;/.test(vertexShader) || !/in vec3 position;/.test(vertexShader)) return vertexShader;
+  // Unticked point classes are culled here, so they stay hidden in every colour mode (not only in classification
+  // colours, where potree-core's palette alpha would hide them).
+  const classCull = /in float classification;/.test(vertexShader)
+    ? '\n\tif (tpClassHide != 0 && ((tpClassHide >> (int(classification + 0.5) & 31)) & 1) != 0) { gl_Position = vec4(100.0, 100.0, 100.0, 0.0); return; }' : '';
   const out = vertexShader.replace(main, `${DELETE_MARK}
+uniform int tpClassHide;
 uniform sampler2D tpDel;
 uniform float tpDelOn;
 uniform int tpDelRows;
@@ -143,7 +148,7 @@ bool tpDeleted(sampler2D t, int rows, vec3 p) {
 	}
 	return cur >= 0 && inside != (keep > 0.5);
 }
-void main() {
+void main() {${classCull}
 	vec3 tpP = (modelMatrix * vec4(position, 1.0)).xyz;
 	if (tpDelOn > 0.5 && tpDeleted(tpDel, tpDelRows, tpP)) { gl_Position = vec4(100.0, 100.0, 100.0, 0.0); return; }
 	tpSelHit = tpSelOn > 0.5 && tpDeleted(tpSel, tpSelRows, tpP);
@@ -164,6 +169,7 @@ export function patchMaterial(m: PatchableMaterial) {
     m.uniforms.tpGroundOn ??= { value: 0 };
     m.uniforms.tpGround ??= { value: null };
     m.uniforms.tpGroundBox ??= { value: [0, 0, 1, 1] };
+    m.uniforms.tpClassHide ??= { value: 0 };
     m.uniforms.tpDel ??= { value: null };
     m.uniforms.tpDelOn ??= { value: 0 };
     m.uniforms.tpDelRows ??= { value: 0 };
