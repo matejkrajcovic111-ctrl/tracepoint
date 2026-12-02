@@ -5,7 +5,7 @@ import { clearPref, flushPrefs, getPref, setPref } from '../prefs';
 import { h, note } from '../dom';
 import { t, type Key } from '../i18n';
 import {
-  BRIGHTNESS_RANGE, BUDGET_RANGE, COLOR_MODES, DETAIL_RANGE, DEFAULT_DISPLAY, EDL_RADIUS_RANGE, EDL_STRENGTH_RANGE, HEIGHT_BANDS, HEIGHT_FROM, SKIES, normalizeDisplay, SHAPES, SIZE_MODES,
+  BRIGHTNESS_RANGE, BUDGET_RANGE, COLOR_MODES, DETAIL_RANGE, DEFAULT_DISPLAY, EDL_RADIUS_RANGE, EDL_STRENGTH_RANGE, HEIGHT_BANDS, HEIGHT_FROM, SHADE_RANGE, SKIES, normalizeDisplay, SHAPES, SIZE_MODES,
   SIZE_RANGE, type DisplaySettings,
 } from '../viewer/display';
 import type { PointView } from '../viewer/pointview';
@@ -100,6 +100,8 @@ export class DisplayPanel {
     const s = this.settings;
     const available = this.view?.colorModes() ?? COLOR_MODES;
     const shown = this.view?.shownColorMode() ?? s.color;
+    const shadeToggle = h('input', { type: 'checkbox', checked: s.shading });
+    shadeToggle.addEventListener('change', () => this.set('shading', (shadeToggle as HTMLInputElement).checked));
     const edlToggle = h('input', { type: 'checkbox', checked: s.edl });
     edlToggle.addEventListener('change', () => this.set('edl', edlToggle.checked));
     const denseToggle = h('input', { type: 'checkbox', checked: s.denseView });
@@ -133,6 +135,11 @@ export class DisplayPanel {
           slider(t('display.brightness'), s.brightness, BRIGHTNESS_RANGE, (v) => (v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)} %`),
             (v) => this.set('brightness', v), false,
             (v) => this.view?.applyDisplay({ ...this.settings, brightness: v }))),
+        section(t('display.shading'),
+          h('label', { class: 'check', title: t('display.shadingHint') }, shadeToggle, h('span', {}, t('display.shadingOn'))),
+          slider(t('display.shadeStrength'), s.shadeStrength, SHADE_RANGE, (v) => `${Math.round(v * 100)} %`, (v) => this.set('shadeStrength', v), !s.shading,
+            (v) => this.view?.applyDisplay({ ...this.settings, shadeStrength: v })),
+          this.view && !this.view.anyNormals() ? note(t('display.noNormals')) : null),
         section(t('display.edl'),
           h('label', { class: 'check' }, edlToggle, h('span', {}, t('display.edlOn'))),
           slider(t('display.edlStrength'), s.edlStrength, EDL_STRENGTH_RANGE, (v) => v.toFixed(2), (v) => this.set('edlStrength', v), !s.edl),

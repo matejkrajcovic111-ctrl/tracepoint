@@ -94,6 +94,8 @@ export function addDeletionFilter(vertexShader: string): string {
   const classCull = /in float classification;/.test(vertexShader)
     ? '\n\tif (tpClassHide != 0 && ((tpClassHide >> (int(classification + 0.5) & 31)) & 1) != 0) { gl_Position = vec4(100.0, 100.0, 100.0, 0.0); return; }' : '';
   const out = vertexShader.replace(main, `${DELETE_MARK}
+uniform float tpShadeOn;
+uniform float tpShade;
 uniform int tpClassHide;
 uniform sampler2D tpDel;
 uniform float tpDelOn;
@@ -153,7 +155,12 @@ void main() {${classCull}
 	if (tpDelOn > 0.5 && tpDeleted(tpDel, tpDelRows, tpP)) { gl_Position = vec4(100.0, 100.0, 100.0, 0.0); return; }
 	tpSelHit = tpSelOn > 0.5 && tpDeleted(tpSel, tpSelRows, tpP);
 `);
-  return out.replace(BRIGHTNESS, `${BRIGHTNESS}\n\t\tif (tpSelHit) vColor.rgb = mix(vColor.rgb, vec3(1.0, 0.12, 0.08), 0.8);`);
+  // Shading like 3Dsurvey (its point shader, read from 3Dsurvey.exe): the colour darkens as the surface turns away
+  // from the view, c · √(1 − s·(1 − n_z²)) with n the view-space normal (absolute: the normals' orientation is not
+  // known). Only for scans that have normals (tpShadeOn, set per scan in pointview.ts).
+  const shading = /in vec3 normal;/.test(vertexShader) && /uniform mat4 modelViewMatrix;/.test(vertexShader)
+    ? '\n\t\tif (tpShadeOn > 0.5 && dot(normal, normal) > 1e-6) {\n\t\t\tvec3 tpN = abs(normalize((modelViewMatrix * vec4(normal, 0.0)).xyz));\n\t\t\tvColor.rgb *= sqrt(1.0 - tpShade * (1.0 - tpN.z * tpN.z));\n\t\t}' : '';
+  return out.replace(BRIGHTNESS, `${BRIGHTNESS}${shading}\n\t\tif (tpSelHit) vColor.rgb = mix(vColor.rgb, vec3(1.0, 0.12, 0.08), 0.8);`);
 }
 
 interface PatchableMaterial { vertexShader: string; needsUpdate: boolean; updateShaderSource(): void; uniforms?: Record<string, { value: unknown }> }
@@ -170,6 +177,8 @@ export function patchMaterial(m: PatchableMaterial) {
     m.uniforms.tpGround ??= { value: null };
     m.uniforms.tpGroundBox ??= { value: [0, 0, 1, 1] };
     m.uniforms.tpClassHide ??= { value: 0 };
+    m.uniforms.tpShadeOn ??= { value: 0 };
+    m.uniforms.tpShade ??= { value: 0.8 };
     m.uniforms.tpDel ??= { value: null };
     m.uniforms.tpDelOn ??= { value: 0 };
     m.uniforms.tpDelRows ??= { value: 0 };

@@ -80,8 +80,11 @@ describe('the point shader hides deleted points', () => {
     assert.match(m.vertexShader, /tpDeleted\(tpDel, tpDelRows, tpP\)/);
     assert.ok(m.uniforms.tpDel && m.uniforms.tpDelOn && m.uniforms.tpDelRows);
     assert.ok(m.uniforms.tpSel && m.uniforms.tpSelOn && m.uniforms.tpSelRows);
-    // The selection (polygons drawn, not yet deleted) shows red, after every colour mode and the brightness step.
-    assert.match(m.vertexShader, /rgbBrightness, 0\.0, 1\.0\);\n\t\tif \(tpSelHit\) vColor\.rgb = mix\(vColor\.rgb, vec3\(1\.0, 0\.12, 0\.08\), 0\.8\);/);
+    // The selection (polygons drawn, not yet deleted) shows red, after every colour mode, the brightness step and the
+    // shading (so selected points stay clearly red on surfaces turned away).
+    const v = m.vertexShader;
+    const tint = v.indexOf('if (tpSelHit) vColor.rgb = mix(vColor.rgb, vec3(1.0, 0.12, 0.08), 0.8);');
+    assert.ok(tint > v.indexOf('rgbBrightness, 0.0, 1.0);') && tint > v.indexOf('vColor.rgb *= sqrt(1.0 - tpShade'));
   });
 });
 

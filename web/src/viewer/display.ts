@@ -38,6 +38,10 @@ export interface DisplaySettings {
   sky: Sky;
   /** Cadastre parcels (C-KN) around the clouds, laid on the ground. */
   parcels: boolean;
+  /** Shading by the points' normals, like 3Dsurvey (scans that have normals). */
+  shading: boolean;
+  /** How much a surface turning away from the view darkens (3Dsurvey's shade factor), 0…1. */
+  shadeStrength: number;
   /** Multisampling: smooth edges of lines and points, as in 3Dsurvey (taking effect when the view is created). */
   smoothEdges: boolean;
 }
@@ -51,6 +55,7 @@ export const SKIES: Sky[] = ['theme', 'black', 'darkgrey', 'grey', 'white', 'gra
 export const BUDGET_RANGE = { min: 1, max: 30, step: 1 } as const;
 export const DETAIL_RANGE = { min: 0.5, max: 4, step: 0.25 } as const;
 export const SIZE_RANGE = { min: 0.5, max: 6, step: 0.25 } as const;
+export const SHADE_RANGE = { min: 0, max: 1, step: 0.05 } as const;
 export const EDL_STRENGTH_RANGE = { min: 0, max: 2, step: 0.05 } as const;
 export const EDL_RADIUS_RANGE = { min: 0.5, max: 4, step: 0.1 } as const;
 export const BRIGHTNESS_RANGE = { min: -1, max: 1, step: 0.05 } as const;
@@ -73,6 +78,8 @@ export const DEFAULT_DISPLAY: Readonly<DisplaySettings> = Object.freeze({
   sky: 'theme',
   parcels: false,
   smoothEdges: true,
+  shading: true,
+  shadeStrength: 0.8,
 });
 
 const clamp = (v: unknown, r: { min: number; max: number }, fallback: number) =>
@@ -102,6 +109,8 @@ export function normalizeDisplay(raw: unknown): DisplaySettings {
     sky: oneOf(r.sky, SKIES, d.sky),
     parcels: typeof r.parcels === 'boolean' ? r.parcels : d.parcels,
     smoothEdges: typeof r.smoothEdges === 'boolean' ? r.smoothEdges : d.smoothEdges,
+    shading: typeof r.shading === 'boolean' ? r.shading : d.shading,
+    shadeStrength: clamp(r.shadeStrength, SHADE_RANGE, d.shadeStrength),
   };
 }
 
@@ -128,6 +137,11 @@ export function classMask(hidden: readonly number[]): number {
  */
 export function scanClassMask(attrs: AttrInfo[], hidden: readonly number[]): number {
   return varies(attrs.find((a) => a.name === 'classification')) ? classMask(hidden) : 0;
+}
+
+/** Whether a scan has per-point normals (NormalX/Y/Z, which potree-core joins into the shader's `normal`). */
+export function hasNormals(attrs: AttrInfo[]): boolean {
+  return ['NormalX', 'NormalY', 'NormalZ'].every((n) => attrs.some((a) => a.name === n));
 }
 
 const ATTRIBUTE_OF: Partial<Record<ColorMode, string>> = { rgb: 'rgb', intensity: 'intensity', classification: 'classification', time: 'gps-time' };

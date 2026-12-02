@@ -15,7 +15,7 @@ import {
 import type { Scan } from '../api';
 import type { Box } from './boxmath';
 import {
-  attributeRange, availableColorModes, brightnessToShader, DEFAULT_DISPLAY, detailToNodePixels, effectiveColorMode, scanClassMask, scanColor, type AttrInfo, type ColorMode, type DisplaySettings,
+  attributeRange, availableColorModes, brightnessToShader, DEFAULT_DISPLAY, detailToNodePixels, effectiveColorMode, hasNormals, scanClassMask, scanColor, type AttrInfo, type ColorMode, type DisplaySettings,
 } from './display';
 import { blendPose, depthOf, direction, easeInOut, lookAt, orbit, pan, TOP_PITCH, topDown, worldPerPixel, zoom, type Pose, type V3 } from './navmath';
 import { pickNearest, type PickSource } from './pick';
@@ -218,6 +218,8 @@ export class PointView {
    * (asked once) stay as they are.
    */
   private edlSamplesOk: boolean | null = null;
+  /** Whether any loaded scan has per-point normals (shading applies to those). */
+  anyNormals(): boolean { return [...this.attrs.values()].some((a) => hasNormals(a)); }
   /** Whether this view draws with multisampling (lines use it for their smooth ends too). */
   get smoothEdges(): boolean { return !!this.options.smoothEdges; }
   private multisampleEdl() {
@@ -682,6 +684,9 @@ export class PointView {
       const ground = fromGround ? this.grounds.get(scanId) : undefined;
       // Unticked classes stay hidden in every colour mode, in scans that have classes (a scan without them would
       // be all class 0 and vanish with "never classified").
+      // Shading like 3Dsurvey, for scans with normals (others would read zero normals: left as they are).
+      u.tpShadeOn.value = d.shading && hasNormals(this.attrs.get(scanId) ?? []) ? 1 : 0;
+      u.tpShade.value = d.shadeStrength;
       u.tpClassHide.value = scanClassMask(this.attrs.get(scanId) ?? [], d.hiddenClasses);
       u.tpBand.value = mode === 'height' && d.heightBand > 0 ? 1 : 0;
       u.tpGroundOn.value = ground?.state === 'ready' ? 1 : 0;

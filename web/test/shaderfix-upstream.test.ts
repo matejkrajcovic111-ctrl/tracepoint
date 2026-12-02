@@ -58,3 +58,18 @@ it('hides the unticked classes in every colour mode, not only in classification 
   assert.ok(cull < v.indexOf('vColor', main), 'culled before any colour work');
   assert.equal((m.uniforms as unknown as Record<string, { value: unknown }>).tpClassHide.value, 0);
 });
+
+it('shades points by their normal like 3Dsurvey, after the colour and brightness, before the selection tint', () => {
+  const m = new PointCloudMaterial();
+  patchMaterial(m);
+  const v = m.vertexShader;
+  assert.match(v, /uniform float tpShadeOn;/);
+  assert.match(v, /uniform float tpShade;/);
+  const bright = v.indexOf('vColor.rgb = clamp(pow(max(vColor.rgb, vec3(0.0)), vec3(rgbGamma)) + rgbBrightness, 0.0, 1.0);');
+  const shade = v.indexOf('vColor.rgb *= sqrt(1.0 - tpShade * (1.0 - tpN.z * tpN.z));');
+  const tint = v.indexOf('if (tpSelHit)');
+  assert.ok(bright > 0 && shade > bright && tint > shade, 'order: brightness, shading, selection tint');
+  assert.match(v, /vec3 tpN = abs\(normalize\(\(modelViewMatrix \* vec4\(normal, 0\.0\)\)\.xyz\)\);/);
+  const u = m.uniforms as unknown as Record<string, { value: unknown }>;
+  assert.equal(u.tpShadeOn.value, 0, 'off until a scan has normals');
+});

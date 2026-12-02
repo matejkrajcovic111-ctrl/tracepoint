@@ -18,3 +18,11 @@ it('a scan never classified (all class 0) is never hidden, even with "Never clas
   assert.equal(scanClassMask(noAttr, [0]), 0);
   assert.equal(scanClassMask(classified, [0, 6]), (1 << 0) | (1 << 6));
 });
+
+it('a scan is shaded only when it has all three normal attributes', async () => {
+  const { hasNormals } = await import('../src/viewer/display.ts');
+  const n = (name: string) => ({ name, min: [-1], max: [1] });
+  assert.equal(hasNormals([n('NormalX'), n('NormalY'), n('NormalZ')]), true);
+  assert.equal(hasNormals([n('NormalX'), n('NormalY')]), false);
+  assert.equal(hasNormals([{ name: 'rgb', min: [0, 0, 0], max: [255, 255, 255] }]), false);
+});
