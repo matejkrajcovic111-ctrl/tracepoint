@@ -1,5 +1,5 @@
 // Who may see which project, area and drawing. Shared by app.js and the routers.
-import { entityTouches } from './areas.js';
+import { entityTouches, extentTouches } from './areas.js';
 import { ENTITY_SELECT } from './entities.js';
 import { fail, needUser } from './http.js';
 
@@ -13,7 +13,8 @@ export function createAccess(db) {
         WHERE s.project_id = p.id AND s.deleted_at IS NULL AND s.densify = 1) AS dense_ids
     FROM projects p WHERE p.id = ? AND p.deleted_at IS NULL`).get(id);
 
-  // Workers see a project they are a member of; its whole scans stay master-only, workers get their areas' clouds.
+  // Workers see a project they are a member of, and read the scans touching their own areas (the viewer hides the
+  // outside of the area; the server keeps their drawing to it).
   const isMember = (userId, projectId) => !!db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(projectId, userId);
   const canSeeProject = (user, projectId) => !!projectRow(projectId) && (user.role === 'master' || isMember(user.id, projectId));
   const visibleProject = (req, id) => {
@@ -27,6 +28,14 @@ export function createAccess(db) {
   const areaRow = (id) => db.prepare('SELECT * FROM areas WHERE id = ?').get(id);
   const projectAreas = (projectId) => db.prepare('SELECT * FROM areas WHERE project_id = ? ORDER BY id').all(projectId)
     .map((a) => ({ ...a, poly: JSON.parse(a.polygon) }));
+  /** May this person read this scan's points: masters any scan of a project they see; a worker a ready scan whose
+   *  extent touches one of their own areas in the scan's project. */
+  const canReadScan = (user, s) => {
+    if (!s || !canSeeProject(user, s.project_id)) return false;
+    if (user.role === 'master') return true;
+    if (s.status !== 'ready' || s.min_x == null) return false;
+    return projectAreas(s.project_id).some((a) => a.worker_id === user.id && extentTouches(a.poly, [s.min_x, s.min_y], [s.max_x, s.max_y]));
+  };
   /** A master may open any area of a project they see; a worker only the areas assigned to them. */
   const canUseArea = (user, a) => !!a && canSeeProject(user, a.project_id) && (user.role === 'master' || a.worker_id === user.id);
 
@@ -74,5 +83,5 @@ export function createAccess(db) {
   /** Everyone working in a project: masters, members (a "reload the drawing" message). */
   const projectAudience = (projectId) => (u) => u.role === 'master' || isMember(u.id, projectId);
 
-  return { projectRow, isMember, canSeeProject, visibleProject, areaRow, projectAreas, canUseArea, areaOf, viewArea, inArea, canChangeEntity, visibleEntities, entityAudience, projectAudience };
+  return { projectRow, isMember, canSeeProject, visibleProject, areaRow, projectAreas, canReadScan, canUseArea, areaOf, viewArea, inArea, canChangeEntity, visibleEntities, entityAudience, projectAudience };
 }

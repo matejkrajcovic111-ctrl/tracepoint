@@ -1,19 +1,18 @@
-// Work areas: polygons assigned to one worker, their own cut cloud, and who sees which drawing.
+// Work areas: polygons assigned to one worker, ready at once (no cut cloud: the viewer hides the outside), which
+// scans their worker may read, and who sees which drawing.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { fakeRun, lasBytes, readLas, startInstance, teamProject, waitFor, writeTinyOctree } from './helpers.js';
+import { client, lasBytes, startInstance, teamProject, waitFor, writeTinyOctree } from './helpers.js';
 
 // The tiny scan: 30 points at x = -487500 … -487471 (1 m apart), y = -1212690, z = 255.
 const X0 = -487500; const Y = -1212690;
 const rect = (x1, x2) => [[X0 + x1, Y - 10], [X0 + x2, Y - 10], [X0 + x2, Y + 10], [X0 + x1, Y + 10]];
 
 describe('work areas', () => {
-  let inst; let t; let zero; let scanId; const areaRuns = [];
+  let inst; let t; let zero; let scanId;
   const pid = () => t.project.id;
-  const area = (id) => t.master.get(`/api/projects/${pid()}/areas`).then((r) => r.data.find((a) => a.id === id));
-  const ready = (id) => waitFor(async () => { const a = await area(id); return a && a.status !== 'queued' && a.status !== 'building' && a; }, 5000);
   const inArea = (id) => ({ headers: { 'x-tp-area': String(id) } });
 
   let uploads = 0;
@@ -28,45 +27,35 @@ describe('work areas', () => {
   }
 
   before(async () => {
-    inst = await startInstance({
-      run: async (job) => {
-        if (job.out.includes(`${path.sep}areas${path.sep}`)) {
-          areaRuns.push(job.files.map((f) => ({ file: f, ...readLas(f) })));
-          job.onLine('[ 40%, 1s], [INDEXING: 10%, duration: 1s, throughput: 1MP/s][RAM: 1GB (highest 1GB), CPU: 50%]');
-          job.onLine('[100%, 2s], [INDEXING: 100%, duration: 2s, throughput: 1MP/s][RAM: 1GB (highest 1GB), CPU: 50%]');
-          return fakeRun({ points: job.files.reduce((n, f) => n + readLas(f).n, 0) })(job);
-        }
-        writeTinyOctree(job.out);
-      },
-    });
+    inst = await startInstance({ run: async (job) => { runs.push(job.out); writeTinyOctree(job.out); } });
     t = await teamProject(inst);
     zero = (await t.master.get(`/api/projects/${pid()}/layers`)).data[0].id;
     scanId = await upload();
   });
   after(() => inst.close());
 
-  let north; let south;
+  let north; let south; const runs = [];
   const ids = () => t.users.reduce((m, u) => ({ ...m, [u.username]: u.id }), {});
 
-  it('a master draws an area for a worker; its cloud is cut exactly on the polygon', async () => {
+  it('a master draws an area for a worker; it is ready at once and nothing is built', async () => {
+    const before = runs.length;
     const r = await t.master.post(`/api/projects/${pid()}/areas`, { name: 'North', polygon: rect(5, 15), color: '#3b82f6', workerId: ids().jano });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     north = r.data.id;
-    const a = await ready(north);
-    assert.equal(a.status, 'ready', a.error);
-    assert.equal(a.workerName, 'Jano');
-    assert.equal(a.url, `/data/areas/${north}/v${a.builtAt.replace(/\D/g, '')}/metadata.json`);
-    assert.equal((await t.jano.get(a.url.replace('/metadata.json', '/octree.bin'), { raw: true })).status, 200);
-    const pts = areaRuns.at(-1).flatMap((l) => l.pts);
-    const xs = pts.map((p) => Math.round(p.xyz[0] - X0)).sort((x, y) => x - y);
-    assert.deepEqual(xs, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]); // border points included, nothing beyond
-    // Live progress: one overall percentage, cutting then building, ending at 100.
-    const prog = inst.events.filter((e) => e.areaId === north && e.type === 'area-log' && e.progress).map((e) => e.progress);
-    assert.ok(prog.some((p) => p.stage === 'cutting'), JSON.stringify(prog));
-    assert.ok(prog.some((p) => p.stage === 'converting'));
-    assert.ok(prog.every((p, i) => i === 0 || p.percent >= prog[i - 1].percent), 'never goes back');
-    assert.equal(prog.at(-1).percent, 100);
-    assert.equal(a.progress, null); // a ready area has no progress
+    assert.equal(r.data.status, 'ready');
+    assert.equal(r.data.workerName, 'Jano');
+    assert.equal(r.data.url, undefined);
+    assert.deepEqual([r.data.minZ, r.data.maxZ], [255, 255]); // the heights of the scans it touches
+    await new Promise((res) => setTimeout(res, 100));
+    assert.equal(runs.length, before);
+    assert.ok(!fs.existsSync(path.join(inst.cfg.projectsDir, String(pid()), 'areas')));
+  });
+
+  it('more than 200 corners is refused', async () => {
+    const ring = Array.from({ length: 201 }, (_, i) => [X0 + 500 + Math.cos((i / 201) * 2 * Math.PI) * 5, Y + Math.sin((i / 201) * 2 * Math.PI) * 5]);
+    const r = await t.master.post(`/api/projects/${pid()}/areas`, { name: 'Big', polygon: ring, color: '#3b82f6' });
+    assert.equal(r.status, 400);
+    assert.match(r.data.error, /at most 200 corners/);
   });
 
   it('refuses an overlapping area, accepts a neighbour sharing the border', async () => {
@@ -76,15 +65,23 @@ describe('work areas', () => {
     const r = await t.master.post(`/api/projects/${pid()}/areas`, { name: 'South', polygon: rect(15, 25), color: '#22c55e', workerId: ids().eva });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     south = r.data.id;
-    assert.equal((await ready(south)).status, 'ready');
+    assert.equal(r.data.status, 'ready');
   });
 
-  it('workers see only their own areas and clouds; they cannot make areas', async () => {
+  it('workers see only their own areas and the scans touching them; they cannot make areas', async () => {
     assert.deepEqual((await t.jano.get(`/api/projects/${pid()}/areas`)).data.map((a) => a.id), [north]);
     assert.deepEqual((await t.eva.get(`/api/projects/${pid()}/areas`)).data.map((a) => a.id), [south]);
     assert.equal((await t.master.get(`/api/projects/${pid()}/areas`)).data.length, 2);
-    assert.equal((await t.jano.get(`/data/areas/${north}/metadata.json`)).status, 200);
-    assert.equal((await t.eva.get(`/data/areas/${north}/metadata.json`)).status, 404);
+    const list = (await t.jano.get(`/api/projects/${pid()}/scans`)).data;
+    assert.deepEqual(list.map((s) => s.id), [scanId]);
+    assert.equal((await t.jano.get(list[0].url.replace('metadata.json', 'octree.bin'), { raw: true })).status, 200);
+    assert.equal((await t.jano.get(`/api/areas/${north}/rebuild`)).status, 404);
+    // A worker reads the scan but not its conversion log, and cannot change it.
+    const one = await t.jano.get(`/api/scans/${scanId}`);
+    assert.equal(one.status, 200);
+    assert.equal(one.data.log, undefined);
+    assert.equal((await t.jano.patch(`/api/scans/${scanId}`, { name: 'x' })).status, 403);
+    assert.equal((await t.jano.del(`/api/scans/${scanId}`)).status, 403);
     assert.equal((await t.jano.post(`/api/projects/${pid()}/areas`, { name: 'Mine', polygon: rect(30, 40), color: '#000000' })).status, 403);
   });
 
@@ -116,15 +113,12 @@ describe('work areas', () => {
     assert.equal((await t.master.get(`/api/projects/${pid()}/entities`)).status, 200);
   });
 
-  it('a new scan over an area marks it "needs rebuilding"; the rebuild clears it', async () => {
-    await upload();
-    assert.equal((await area(north)).needsRebuild, true);
-    assert.equal((await t.jano.post(`/api/areas/${north}/rebuild`, {})).status, 403);
-    assert.equal((await t.master.post(`/api/areas/${north}/rebuild`, {})).status, 202);
-    const a = await ready(north);
-    assert.equal(a.needsRebuild, false);
-    // LAS parts of both scans (several workers per scan, parallel.js)
-    assert.equal(new Set(areaRuns.at(-1).map((l) => path.basename(l.file).match(/^scan-(\d+)-/)?.[1])).size, 2, areaRuns.at(-1).map((l) => l.file).join());
+  it('a new scan over an area tells its worker (area-status → area-changed); there is no rebuild', async () => {
+    const before = inst.events.length;
+    const second = await upload();
+    await waitFor(() => inst.events.slice(before).some((e) => e.type === 'area-status' && e.areaId === north), 3000);
+    assert.deepEqual((await t.jano.get(`/api/projects/${pid()}/scans`)).data.map((s) => s.id).sort(), [scanId, second].sort());
+    assert.equal((await t.master.post(`/api/areas/${north}/rebuild`, {})).status, 404);
   });
 
   it('reassigning makes the new worker a project member; renaming and recolouring', async () => {
@@ -177,13 +171,23 @@ describe('work areas', () => {
     }
   });
 
-  it('deleting an area removes its cloud; its drawing stays in the project', async () => {
-    const dir = path.join(inst.cfg.projectsDir, String(pid()), 'areas', String(north));
-    assert.ok(fs.existsSync(dir));
+  it('deleting an area keeps its drawing in the project', async () => {
     assert.equal((await t.master.del(`/api/areas/${north}`)).status, 200);
-    assert.ok(!fs.existsSync(dir));
     const all = (await t.master.get(`/api/projects/${pid()}/entities`)).data;
     assert.ok(all.some((e) => e.areaId === null && e.type === 'point' && Math.round(e.geometry.p[0] - X0) === 8));
     assert.equal(scanId > 0, true);
+  });
+
+  it('a worker whose area touches no scan gets no scans, and cannot read any', async () => {
+    const fero = (await t.master.get('/api/users')).data.find((u) => u.username === 'fero');
+    const r = await t.master.post(`/api/projects/${pid()}/areas`, { name: 'Far', polygon: rect(1000, 1010), color: '#a855f7', workerId: fero.id });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.minZ, null);
+    const c = client(inst.base);
+    await c.post('/api/login', { username: 'fero', password: 'worker-pass-1' });
+    const far = (await c.get(`/api/projects/${pid()}/areas`)).data.find((a) => a.name === 'Far');
+    assert.ok(far);
+    assert.deepEqual((await c.get(`/api/projects/${pid()}/scans`)).data, []);
+    assert.equal((await c.get(`/data/scans/${scanId}/metadata.json`, { raw: true })).status, 404);
   });
 });

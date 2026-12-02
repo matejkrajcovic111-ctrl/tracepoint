@@ -239,6 +239,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE sessions ADD COLUMN last_used_at INTEGER;
   `,
+  // 17: work areas have no cut cloud any more (the viewer hides the outside): every area is ready at once
+  `
+  UPDATE areas SET status = 'ready', needs_rebuild = 0, error = NULL;
+  `,
 ];
 
 /** Settings a master's choice sets for everyone (not the panel layout, the point code or per-project state). */

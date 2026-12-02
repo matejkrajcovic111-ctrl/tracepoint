@@ -182,14 +182,12 @@ const SK: [string, string][] = [
   ['An area needs a list of corners.', 'Oblasť potrebuje zoznam rohov.'],
   ['Area corners need x and y coordinates.', 'Rohy oblasti potrebujú súradnice x a y.'],
   ['An area needs at least 3 corners.', 'Oblasť potrebuje aspoň 3 rohy.'],
+  ['An area can have at most {} corners.', 'Oblasť môže mať najviac {} rohov.'],
   ['The edges of an area must not cross.', 'Hrany oblasti sa nesmú pretínať.'],
   ['The area has no area.', 'Oblasť nemá žiadnu plochu.'],
-  ['No scan has points inside this area.', 'Žiadny sken nemá body vnútri tejto oblasti.'],
   ['Choose an active user for the area.', 'Vyberte pre oblasť aktívneho používateľa.'],
   ['The colour must look like #3b82f6.', 'Farba musí mať tvar #3b82f6.'],
   ['This area overlaps the area "{}". Areas may share a border but not overlap.', 'Táto oblasť sa prekrýva s oblasťou „{}“. Oblasti môžu mať spoločnú hranicu, ale nesmú sa prekrývať.'],
-  ['The area cloud is being built already.', 'Mračno oblasti sa už vytvára.'],
-  ['The area cloud is being built. Wait until it has finished.', 'Mračno oblasti sa práve vytvára. Počkajte, kým sa dokončí.'],
 ];
 
 const FIELDS_SK: Record<string, string> = {

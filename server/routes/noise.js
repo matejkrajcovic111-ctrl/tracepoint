@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import express from 'express';
-import { markAreasStale, previewDir, previewKey, scanDir } from '../lib/convert.js';
+import { areasTouching, previewDir, previewKey, scanDir } from '../lib/convert.js';
 import { NOISE_LEVELS } from '../lib/denoise.js';
 import { fail, needMaster, wrap } from '../lib/http.js';
 import { restoreItem } from '../lib/restore.js';
@@ -129,8 +129,10 @@ export function noiseRouter({ cfg, db, converter, live, access, scanEvent = () =
       }
       db.prepare('UPDATE scans SET denoise_level = NULL, denoised_at = NULL, denoise_trash_id = NULL WHERE id = ?').run(s.id);
       const row = db.prepare('SELECT * FROM scans WHERE id = ?').get(s.id);
-      for (const areaId of markAreasStale(db, p.id, [row.min_x, row.min_y, row.min_z], [row.max_x, row.max_y, row.max_z])) {
-        live?.send((u) => u.role === 'master', { type: 'area-changed', projectId: p.id, areaId });
+      // The workers of the areas it touches reload it.
+      for (const areaId of areasTouching(db, p.id, [row.min_x, row.min_y, row.min_z], [row.max_x, row.max_y, row.max_z])) {
+        const workerId = access.areaRow(areaId)?.worker_id;
+        live?.send((u) => u.role === 'master' || u.id === workerId, { type: 'area-changed', projectId: p.id, areaId });
       }
       scanEvent(row);
       undone.push(s.id);

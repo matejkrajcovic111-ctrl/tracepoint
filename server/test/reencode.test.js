@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { loadConfig } from '../lib/config.js';
-import { areaDir, createConverter, scanDir } from '../lib/convert.js';
+import { createConverter, scanDir } from '../lib/convert.js';
 import { openDb } from '../lib/db.js';
 import { writeTinyOctree } from './helpers.js';
 
@@ -154,17 +154,12 @@ describe('re-encoding DEFAULT octrees to BROTLI', () => {
     assert.ok(fs.existsSync(path.join(kept, 'k.las')));
   });
 
-  it('areas are re-encoded too', async () => {
-    const id = Number(db.prepare(`INSERT INTO areas (project_id, name, polygon, color, status, point_count, built_at)
-      VALUES (1, 'North', '[[0,0],[1,0],[1,1]]', '#3b82f6', 'ready', 30, ?)`).run(OLD).lastInsertRowid);
-    const dir = areaDir(cfg, 1, id);
-    fs.mkdirSync(dir, { recursive: true });
-    writeTinyOctree(dir);
+  it('resume deletes the old work-area clouds (areas have no cloud of their own any more)', async () => {
+    const old = path.join(cfg.projectsDir, '1', 'areas', '5');
+    fs.mkdirSync(old, { recursive: true });
+    writeTinyOctree(old);
     await converter().resume();
-    assert.equal(encodingOf(dir), 'BROTLI');
-    const row = db.prepare('SELECT * FROM areas WHERE id = ?').get(id);
-    assert.equal(row.status, 'ready');
-    assert.notEqual(row.built_at, OLD);
-    assert.ok(events.some((e) => e.areaId === id && e.type === 'area-status'));
+    assert.ok(!fs.existsSync(path.join(cfg.projectsDir, '1', 'areas')));
+    assert.ok(fs.existsSync(path.join(cfg.projectsDir, '1')));
   });
 });

@@ -60,8 +60,9 @@ export function insideTester(poly) {
   };
 }
 
-/** A clean polygon [[x, y], …] (at least 3 corners, no crossing edges, some area); throws a readable error. */
-export function validatePolygon(input) {
+/** A clean polygon [[x, y], …] (at least 3 corners, at most maxCorners, no crossing edges, some area); throws a
+ *  readable error. */
+export function validatePolygon(input, { maxCorners = Infinity } = {}) {
   if (!Array.isArray(input) || input.length > 10000) throw new Error('An area needs a list of corners.');
   const pts = [];
   for (const p of input) {
@@ -74,6 +75,7 @@ export function validatePolygon(input) {
   }
   if (pts.length > 1 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) <= 1e-6) pts.pop();
   if (pts.length < 3) throw new Error('An area needs at least 3 corners.');
+  if (pts.length > maxCorners) throw new Error(`An area can have at most ${maxCorners} corners.`);
   const es = edges(pts);
   for (let i = 0; i < es.length; i++) {
     for (let j = i + 1; j < es.length; j++) {

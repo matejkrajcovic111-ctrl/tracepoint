@@ -1,28 +1,38 @@
-// Work areas: /api/projects/:id/areas, /api/areas/:id, rebuild, and the area clouds under /data/areas.
-// Masters make and manage areas; a worker sees the areas assigned to them and their clouds.
-import fsp from 'node:fs/promises';
-import path from 'node:path';
+// Work areas: /api/projects/:id/areas and /api/areas/:id. Masters make and manage areas; a worker sees the areas
+// assigned to them. An area has no cloud of its own: the viewer shows the project's scans and hides the outside.
 import express from 'express';
-import { polygonsOverlap, validatePolygon } from '../lib/areas.js';
-import { areaDir, octreeVersion } from '../lib/convert.js';
+import { extentTouches, polygonsOverlap, validatePolygon } from '../lib/areas.js';
 import { fail, needMaster, needUser, text, wrap } from '../lib/http.js';
 
-const OCTREE_FILES = new Set(['metadata.json', 'hierarchy.bin', 'octree.bin']);
 const COLOR = /^#[0-9a-f]{6}$/i;
+/** The viewer's filter holds this many corners per polygon (web/src/viewer/deletions.ts). */
+export const MAX_AREA_CORNERS = 200;
 
-export function areasRouter({ cfg, db, converter, live, access }) {
+export function areasRouter({ db, live, access }) {
   const r = express.Router();
 
   const row = (id) => db.prepare(`SELECT a.*, u.display_name AS worker_name,
       (SELECT COUNT(*) FROM entities e WHERE e.area_id = a.id AND e.deleted_at IS NULL) AS object_count
     FROM areas a LEFT JOIN users u ON u.id = a.worker_id WHERE a.id = ?`).get(id);
-  const toArea = (a) => ({
-    id: a.id, projectId: a.project_id, name: a.name, polygon: JSON.parse(a.polygon), color: a.color,
-    workerId: a.worker_id, workerName: a.worker_name ?? null, status: a.status, error: a.error,
-    needsRebuild: !!a.needs_rebuild, pointCount: a.point_count, minZ: a.min_z, maxZ: a.max_z, builtAt: a.built_at,
-    objectCount: a.object_count ?? 0, url: a.status === 'ready' ? `/data/areas/${a.id}/${octreeVersion(a.built_at)}/metadata.json` : null,
-    progress: a.status === 'building' ? converter.areaProgress?.(a.id) ?? null : null,
-  });
+  /** The height range of the ready scans an area touches ([null, null] when none). */
+  const heights = (projectId, poly) => {
+    let lo = null, hi = null;
+    for (const s of db.prepare(`SELECT min_x, min_y, min_z, max_x, max_y, max_z FROM scans
+        WHERE project_id = ? AND status = 'ready' AND deleted_at IS NULL AND min_x IS NOT NULL`).all(projectId)) {
+      if (!extentTouches(poly, [s.min_x, s.min_y], [s.max_x, s.max_y])) continue;
+      lo = lo == null ? s.min_z : Math.min(lo, s.min_z);
+      hi = hi == null ? s.max_z : Math.max(hi, s.max_z);
+    }
+    return [lo, hi];
+  };
+  const toArea = (a) => {
+    const polygon = JSON.parse(a.polygon);
+    const [minZ, maxZ] = heights(a.project_id, polygon);
+    return {
+      id: a.id, projectId: a.project_id, name: a.name, polygon, color: a.color,
+      workerId: a.worker_id, workerName: a.worker_name ?? null, status: 'ready', minZ, maxZ, objectCount: a.object_count ?? 0,
+    };
+  };
   /** Masters, and the area's worker. */
   const audience = (a) => (u) => u.role === 'master' || u.id === a.worker_id;
   const changed = (a, before = null) => {
@@ -101,14 +111,13 @@ export function areasRouter({ cfg, db, converter, live, access }) {
     const b = req.body || {};
     const name = text(b.name, { field: 'Area name', max: 80 });
     let poly;
-    try { poly = validatePolygon(b.polygon); } catch (e) { fail(400, e.message); }
+    try { poly = validatePolygon(b.polygon, { maxCorners: MAX_AREA_CORNERS }); } catch (e) { fail(400, e.message); }
     const other = access.projectAreas(p.id).find((a) => polygonsOverlap(a.poly, poly));
     if (other) fail(409, `This area overlaps the area "${other.name}". Areas may share a border but not overlap.`);
     const color = colorOf(b.color);
     const workerId = assignee(p.id, b.workerId);
     const id = Number(db.prepare(`INSERT INTO areas (project_id, name, polygon, color, worker_id, created_by) VALUES (?, ?, ?, ?, ?, ?)`)
       .run(p.id, name, JSON.stringify(poly), color, workerId, req.user.id).lastInsertRowid);
-    converter.enqueueArea(id);
     const a = row(id);
     changed(a);
     res.status(201).json(toArea(a));
@@ -127,38 +136,14 @@ export function areasRouter({ cfg, db, converter, live, access }) {
     res.json(toArea(n));
   }));
 
-  r.post('/areas/:id/rebuild', wrap((req, res) => {
+  r.delete('/areas/:id', wrap((req, res) => {
     needMaster(req);
     const a = visibleArea(req, req.params.id);
-    if (a.status === 'queued' || a.status === 'building' || converter.isAreaQueued(a.id)) fail(409, 'The area cloud is being built already.');
-    db.prepare(`UPDATE areas SET status = 'queued', error = NULL WHERE id = ?`).run(a.id);
-    converter.enqueueArea(a.id);
-    changed(row(a.id));
-    res.status(202).json(toArea(row(a.id)));
-  }));
-
-  r.delete('/areas/:id', wrap(async (req, res) => {
-    needMaster(req);
-    const a = visibleArea(req, req.params.id);
-    if (a.status === 'building') fail(409, 'The area cloud is being built. Wait until it has finished.');
     // Its objects stay in the project (area_id → NULL by the foreign key).
     db.prepare('DELETE FROM areas WHERE id = ?').run(a.id);
-    await fsp.rm(areaDir(cfg, a.project_id, a.id), { recursive: true, force: true });
     live?.send(audience(a), { type: 'area-deleted', projectId: a.project_id, areaId: a.id });
     res.json({ ok: true });
   }));
 
   return r;
-}
-
-/** The area clouds (Potree files) for the people who may open the area. */
-export function areaDataRoute({ cfg, db, access }) {
-  return wrap((req, res) => {
-    if (!OCTREE_FILES.has(req.params.file) || (req.params.ver !== undefined && !/^v\d*$/.test(req.params.ver))) fail(404, 'Not found.');
-    const user = needUser(req);
-    const a = db.prepare('SELECT * FROM areas WHERE id = ?').get(Number(req.params.id));
-    if (!a || !access.canUseArea(user, a) || a.status !== 'ready') fail(404, 'Not found.');
-    res.set('Cache-Control', 'private, max-age=60');
-    res.sendFile(path.join(areaDir(cfg, a.project_id, a.id), req.params.file), { dotfiles: 'deny' });
-  });
 }

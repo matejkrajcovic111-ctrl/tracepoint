@@ -32,17 +32,20 @@ export function scanDir(cfg, projectId, scanId) {
 /** The version segment of an octree's data address: its conversion time, digits only. */
 export const octreeVersion = (time) => `v${String(time ?? '').replace(/\D/g, '')}`;
 
-export function areaDir(cfg, projectId, areaId) {
-  return path.join(cfg.projectsDir, String(projectId), 'areas', String(areaId));
+/** The work areas of a project whose polygon a scan's extent (real coordinates) touches. */
+export function areasTouching(db, projectId, min, max) {
+  if (!min || !max || min.some((v) => v == null)) return [];
+  return db.prepare('SELECT id, polygon FROM areas WHERE project_id = ?').all(projectId)
+    .filter((a) => extentTouches(JSON.parse(a.polygon), min, max)).map((a) => a.id);
 }
 
-/** Built areas whose polygon a scan's extent touches get "needs rebuilding". Returns their ids. */
-export function markAreasStale(db, projectId, min, max) {
-  if (!min || !max || min.some((v) => v == null)) return [];
-  const ids = db.prepare(`SELECT id, polygon FROM areas WHERE project_id = ? AND status IN ('ready', 'failed')`).all(projectId)
-    .filter((a) => extentTouches(JSON.parse(a.polygon), min, max)).map((a) => a.id);
-  for (const id of ids) db.prepare('UPDATE areas SET needs_rebuild = 1 WHERE id = ?').run(id);
-  return ids;
+/** Work areas used to have their own cut cloud in <project>/areas; the viewer hides the outside now. Frees the disk. */
+export function removeAreaClouds(cfg) {
+  let projects = [];
+  try { projects = fs.readdirSync(cfg.projectsDir); } catch { return; }
+  for (const p of projects) {
+    try { fs.rmSync(path.join(cfg.projectsDir, p, 'areas'), { recursive: true, force: true }); } catch { /* next start */ }
+  }
 }
 
 /** Real extent and point count from a Potree 2 metadata.json (the octree's boundingBox is the cubic root). */
@@ -84,7 +87,14 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
       denoised_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`).run(level, trashId, scanId);
   const logs = new Map(); // scanId -> last lines
 
-  const emit = (scanId, event) => onEvent({ scanId, ...event });
+  const emit = (scanId, event) => {
+    onEvent({ scanId, ...event });
+    // The workers of the areas the scan touches reload it (it became ready, is being rebuilt, or failed).
+    if (event.type !== 'status') return;
+    const s = db.prepare('SELECT project_id, min_x, min_y, min_z, max_x, max_y, max_z FROM scans WHERE id = ?').get(scanId);
+    if (!s) return;
+    for (const areaId of areasTouching(db, s.project_id, [s.min_x, s.min_y, s.min_z], [s.max_x, s.max_y, s.max_z])) onEvent({ areaId, type: 'area-status' });
+  };
   const log = (scanId, line) => {
     const list = logs.get(scanId) || [];
     list.push(line);
@@ -135,7 +145,6 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
           WHERE id = ? AND origin_x IS NULL`)
         .run(Math.floor(info.min[0]), Math.floor(info.min[1]), Math.floor(info.min[2]), scan.project_id);
       emit(scanId, { type: 'status', status: 'ready', error: null });
-      for (const areaId of markAreasStale(db, scan.project_id, info.min, info.max)) onEvent({ areaId, type: 'area-status' });
     } catch (err) {
       log(scanId, `ERROR: ${err.message}`);
       // A half-written octree can be gigabytes; the upload stays, so Retry starts clean.
@@ -238,119 +247,18 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     await convert(scanId);
   }
 
-  // ---- work areas: the points of every overlapping scan inside the polygon, converted into the area's octree ----
-  const areaLog = (areaId, line) => onEvent({ areaId, type: 'area-log', line });
-  /** The latest progress of the area being built (for a page opened meanwhile). */
-  const areaProgress = new Map();
-  /**
-   * One overall percentage for an area build: cutting the scans 0–40 %, PotreeConverter 40–100 %. Never goes back;
-   * read speed (bytes/s) while cutting; time left from the pace so far. Sent live at most twice a second.
-   */
-  const areaTracker = (areaId) => {
-    const started = Date.now();
-    let lastSent = 0, lastPct = 0, lastStage = null, rate = null;
-    const samples = [];
-    return (stage, percent, detail = null, bytes = null) => {
-      const now = Date.now();
-      lastPct = Math.max(lastPct, Math.min(100, percent));
-      if (bytes != null) {
-        samples.push([now, bytes]);
-        while (samples.length > 2 && now - samples[0][0] > 5000) samples.shift();
-        if (now - samples[0][0] >= 250) rate = ((bytes - samples[0][1]) * 1000) / (now - samples[0][0]);
-      }
-      const elapsed = (now - started) / 1000;
-      const p = {
-        stage, percent: Math.round(lastPct * 10) / 10, detail, rate: stage === 'cutting' ? rate : null,
-        elapsed: Math.round(elapsed), eta: lastPct >= 2 && lastPct < 100 ? Math.round((elapsed * (100 - lastPct)) / lastPct) : null,
-      };
-      areaProgress.set(areaId, p);
-      if (lastPct === 100 || stage !== lastStage || now - lastSent >= 500) {
-        lastSent = now; lastStage = stage;
-        onEvent({ areaId, type: 'area-log', progress: p });
-      }
-    };
-  };
-  const setAreaStatus = (areaId, status, error = null) => {
-    db.prepare('UPDATE areas SET status = ?, error = ? WHERE id = ?').run(status, error, areaId);
-    onEvent({ areaId, type: 'area-status' });
-  };
-
-  async function buildArea(areaId) {
-    const a = db.prepare('SELECT a.* FROM areas a JOIN projects p ON p.id = a.project_id WHERE a.id = ? AND p.deleted_at IS NULL').get(areaId);
-    if (!a) return;
-    const poly = JSON.parse(a.polygon);
-    db.prepare('UPDATE areas SET needs_rebuild = 0 WHERE id = ?').run(areaId);
-    setAreaStatus(areaId, 'building');
-    const tmp = path.join(cfg.uploadsDir, randomUUID());
-    const out = areaDir(cfg, a.project_id, areaId);
-    await fsp.mkdir(tmp, { recursive: true });
-    try {
-      const scans = db.prepare(`SELECT * FROM scans WHERE project_id = ? AND status = 'ready' AND deleted_at IS NULL ORDER BY id`).all(a.project_id)
-        .filter((sc) => sc.min_x != null && extentTouches(poly, [sc.min_x, sc.min_y, sc.min_z], [sc.max_x, sc.max_y, sc.max_z]));
-      // Only octree nodes whose box touches the area are read (1 cm of slack for rounding).
-      const touches = (min, max) => extentTouches(poly, min.map((v) => v - 0.01), max.map((v) => v + 0.01));
-      const files = [];
-      const report = areaTracker(areaId);
-      report('cutting', 0);
-      let readBefore = 0;
-      for (const [i, sc] of scans.entries()) {
-        const f = path.join(tmp, `scan-${sc.id}.las`);
-        let read = 0;
-        // Inside the area and not pending-deleted, on several cores (LAS parts, parallel.js).
-        const r = await filterParts({
-          dir: scanDir(cfg, a.project_id, sc.id), out: f, touches,
-          spec: { area: poly, deletions: deletionSpec(pendingFor(db, sc.id)), origin: projectOrigin(a.project_id) },
-          onProgress: (v, done = 0) => { read = done; report('cutting', (40 * (i + v)) / scans.length, sc.name, readBefore + done); },
-        });
-        readBefore += read;
-        areaLog(areaId, `${sc.name}: ${r.kept} points inside the area`);
-        files.push(...r.files);
-      }
-      if (!files.length) throw new Error('No scan has points inside this area.');
-      await fsp.rm(out, { recursive: true, force: true });
-      await fsp.mkdir(out, { recursive: true });
-      report('converting', 40);
-      await run({
-        cfg, files, out, onLine: (l) => {
-          areaLog(areaId, l);
-          const m = l.match(/^\s*\[\s*(\d+(?:\.\d+)?)%\s*,[^\]]*\]\s*,?\s*(?:\[([A-Z]+)\s*:)?/);
-          if (m) report('converting', 40 + 0.6 * Number(m[1]), m[2]?.toLowerCase() ?? null);
-        },
-      });
-      report('converting', 100);
-      const info = readOctreeInfo(JSON.parse(await fsp.readFile(path.join(out, 'metadata.json'), 'utf8')));
-      // Deleted while it was being built: nothing to keep.
-      if (!db.prepare('SELECT 1 FROM areas WHERE id = ?').get(areaId)) { await fsp.rm(out, { recursive: true, force: true }); return; }
-      db.prepare(`UPDATE areas SET status = 'ready', error = NULL, point_count = ?, min_z = ?, max_z = ?,
-          built_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`).run(info.points, info.min[2], info.max[2], areaId);
-      onEvent({ areaId, type: 'area-status' });
-    } catch (err) {
-      areaLog(areaId, `ERROR: ${err.message}`);
-      await fsp.rm(out, { recursive: true, force: true }).catch(() => {});
-      if (db.prepare('SELECT 1 FROM areas WHERE id = ?').get(areaId)) setAreaStatus(areaId, 'failed', err.message);
-    } finally {
-      areaProgress.delete(areaId);
-      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
-    }
-  }
-
   // ---- re-encoding: an existing DEFAULT octree becomes BROTLI (about a quarter of the size), same points ----
-  /** The scan or area a re-encode job is for, while it is still live and ready (else null). */
-  const reencodeTarget = ({ kind, id }) => {
-    if (kind === 'scan') {
-      const s = liveScan(id);
-      return s && s.status === 'ready' ? { dir: scanDir(cfg, s.project_id, id) } : null;
-    }
-    const a = db.prepare(`SELECT a.* FROM areas a JOIN projects p ON p.id = a.project_id
-        WHERE a.id = ? AND a.status = 'ready' AND p.deleted_at IS NULL`).get(id);
-    return a ? { dir: areaDir(cfg, a.project_id, id) } : null;
+  /** The scan a re-encode job is for, while it is still live and ready (else null). */
+  const reencodeTarget = ({ id }) => {
+    const s = liveScan(id);
+    return s && s.status === 'ready' ? { dir: scanDir(cfg, s.project_id, id) } : null;
   };
 
   async function reencode(job) {
     const target = reencodeTarget(job);
     if (!target || encodingOf(target.dir) !== 'DEFAULT') return;
     const { dir } = target;
-    const say = job.kind === 'scan' ? (l) => log(job.id, l) : (l) => areaLog(job.id, l);
+    const say = (l) => log(job.id, l);
     const oldBytes = (await fsp.stat(path.join(dir, 'octree.bin'))).size;
     // A LAS of about the octree's size plus the new octree (about a quarter of it).
     const need = 1.5 * oldBytes;
@@ -384,13 +292,8 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
       const newBytes = (await fsp.stat(path.join(dir, 'octree.bin'))).size;
       const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
       say(`Re-encoded: ${Math.round(oldBytes / 1e6)} MB → ${Math.round(newBytes / 1e6)} MB`);
-      if (job.kind === 'scan') {
-        db.prepare('UPDATE scans SET point_count = ?, converted_at = ? WHERE id = ?').run(info.points, now, job.id);
-        emit(job.id, { type: 'status', status: 'ready', error: null });
-      } else {
-        db.prepare('UPDATE areas SET point_count = ?, built_at = ? WHERE id = ?').run(info.points, now, job.id);
-        onEvent({ areaId: job.id, type: 'area-status' });
-      }
+      db.prepare('UPDATE scans SET point_count = ?, converted_at = ? WHERE id = ?').run(info.points, now, job.id);
+      emit(job.id, { type: 'status', status: 'ready', error: null });
     } catch (err) {
       say(`ERROR: ${err.message}`);
       await fsp.rm(out, { recursive: true, force: true }).catch(() => {});
@@ -401,10 +304,7 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
 
   /** After a stop in the middle of a re-encode: put the old octree back in place, drop half-made new ones. */
   function repairReencodes() {
-    const dirs = [
-      ...db.prepare('SELECT id, project_id FROM scans').all().map((s) => scanDir(cfg, s.project_id, s.id)),
-      ...db.prepare('SELECT id, project_id FROM areas').all().map((a) => areaDir(cfg, a.project_id, a.id)),
-    ];
+    const dirs = db.prepare('SELECT id, project_id FROM scans').all().map((s) => scanDir(cfg, s.project_id, s.id));
     for (const dir of dirs) {
       if (fs.existsSync(`${dir}.new`)) fs.rmSync(`${dir}.new`, { recursive: true, force: true });
       if (!fs.existsSync(`${dir}.old`)) continue;
@@ -473,12 +373,11 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     busy = true;
     try {
       while (queue.length) {
-        // Uploads, cleanings and area builds go before the background re-encodes.
+        // Uploads and cleanings go before the background re-encodes.
         const i = queue.findIndex((j) => j.type !== 'reencode');
         const job = queue.splice(i >= 0 ? i : 0, 1)[0];
         current = job;
-        await (job.type === 'clean' ? clean(job) : job.type === 'area' ? buildArea(job.areaId)
-          : job.type === 'reencode' ? reencode(job) : job.type === 'preview' ? preview(job) : convert(job.scanId));
+        await (job.type === 'clean' ? clean(job) : job.type === 'reencode' ? reencode(job) : job.type === 'preview' ? preview(job) : convert(job.scanId));
         if (job.type === 'convert') autoClean(job.scanId);
       }
     } finally {
@@ -620,18 +519,11 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
       return { percent: Math.floor(sum / run.size), done, total: run.size };
     },
     isQueued: (scanId) => queue.some((j) => j.scanId === scanId),
-    /** Queue the build of an area's cloud (the caller sets its status to queued). */
-    enqueueArea(areaId) {
-      if (!queue.some((j) => j.areaId === areaId)) queue.push({ type: 'area', areaId });
-      return pump();
-    },
-    isAreaQueued: (areaId) => queue.some((j) => j.areaId === areaId),
-    /** Queue the re-encoding of a DEFAULT octree ({ kind: 'scan' | 'area', id }) to BROTLI. */
+    /** Queue the re-encoding of a scan's DEFAULT octree ({ kind: 'scan', id }) to BROTLI. */
     enqueueReencode({ kind, id }) {
       if (!queue.some((j) => j.type === 'reencode' && j.kind === kind && j.id === id)) queue.push({ type: 'reencode', kind, id });
       return pump();
     },
-    areaProgress: (areaId) => areaProgress.get(areaId) ?? null,
     /**
      * After a restart: an interrupted re-encode is repaired, scans that were queued or converting are converted
      * again, and DEFAULT octrees are queued for re-encoding.
@@ -639,21 +531,14 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     resume() {
       repairReencodes();
       removeLeftovers();
+      removeAreaClouds(cfg);
       const rows = db.prepare(`SELECT s.id FROM scans s JOIN projects p ON p.id = s.project_id
           WHERE s.status IN ('queued', 'converting') AND s.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY s.id`).all();
       for (const r of rows) queue.push({ type: 'convert', scanId: r.id });
-      const areas = db.prepare(`SELECT a.id FROM areas a JOIN projects p ON p.id = a.project_id
-          WHERE a.status IN ('queued', 'building') AND p.deleted_at IS NULL ORDER BY a.id`).all();
-      for (const a of areas) queue.push({ type: 'area', areaId: a.id });
       // Octrees from before Brotli: re-encoded once, in the background, after everything else.
-      const ready = [
-        ...db.prepare(`SELECT s.id, s.project_id FROM scans s JOIN projects p ON p.id = s.project_id
-            WHERE s.status = 'ready' AND s.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY s.id`).all()
-          .map((r) => ({ kind: 'scan', id: r.id, dir: scanDir(cfg, r.project_id, r.id) })),
-        ...db.prepare(`SELECT a.id, a.project_id FROM areas a JOIN projects p ON p.id = a.project_id
-            WHERE a.status = 'ready' AND p.deleted_at IS NULL ORDER BY a.id`).all()
-          .map((r) => ({ kind: 'area', id: r.id, dir: areaDir(cfg, r.project_id, r.id) })),
-      ];
+      const ready = db.prepare(`SELECT s.id, s.project_id FROM scans s JOIN projects p ON p.id = s.project_id
+          WHERE s.status = 'ready' AND s.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY s.id`).all()
+        .map((r) => ({ kind: 'scan', id: r.id, dir: scanDir(cfg, r.project_id, r.id) }));
       for (const r of ready) if (encodingOf(r.dir) === 'DEFAULT') queue.push({ type: 'reencode', kind: r.kind, id: r.id });
       return pump();
     },

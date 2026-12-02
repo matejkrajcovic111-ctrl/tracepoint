@@ -11,7 +11,7 @@ import {
   validateUsername, verifyPassword,
 } from './lib/auth.js';
 import { compressJson, serveWebApp } from './lib/compress.js';
-import { markAreasStale, octreeVersion, scanDir } from './lib/convert.js';
+import { areasTouching, octreeVersion, scanDir } from './lib/convert.js';
 import { createGroundGrids } from './lib/groundgrid.js';
 import { createParcelStore, parcelsNear, tilesFor } from './lib/parcels.js';
 import { validateBox, validatePolygons } from './lib/clean.js';
@@ -21,7 +21,7 @@ import { createAccess } from './lib/access.js';
 import { tx } from './lib/db.js';
 import { moveToTrash } from './lib/trash.js';
 import { trustScript } from './lib/trust.js';
-import { areaDataRoute, areasRouter } from './routes/areas.js';
+import { areasRouter } from './routes/areas.js';
 import { entitiesRouter } from './routes/entities.js';
 import { exportRouter } from './routes/export.js';
 import { historyRouter } from './routes/history.js';
@@ -355,12 +355,12 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
 
   // ---- scans --------------------------------------------------------------------------------
   const scanRow = (id) => db.prepare('SELECT * FROM scans WHERE id = ? AND deleted_at IS NULL').get(id);
-  // Whole scans are for the master; workers will get their area's cut cloud.
+  // Masters read every scan; a worker the scans touching their own areas (access.canReadScan).
   const visibleScan = (req, id) => {
     const row = scanRow(Number(id));
     if (!row) fail(404, 'No such scan.');
     visibleProject(req, row.project_id);
-    if (req.user.role !== 'master') fail(404, 'No such scan.');
+    if (!access.canReadScan(req.user, row)) fail(404, 'No such scan.');
     return row;
   };
   /**
@@ -381,9 +381,9 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
 
   app.get('/api/projects/:id/scans', wrap((req, res) => {
     const p = visibleProject(req, req.params.id);
-    if (req.user.role !== 'master') return res.json([]);
+    // Workers: the scans touching their own areas.
     res.json(db.prepare('SELECT * FROM scans WHERE project_id = ? AND deleted_at IS NULL ORDER BY added_at, id')
-      .all(p.id).map(toScan));
+      .all(p.id).filter((s) => access.canReadScan(req.user, s)).map(toScan));
   }));
 
   const upload = multer({
@@ -435,7 +435,9 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
     });
   });
 
-  app.get('/api/scans/:id', wrap((req, res) => res.json({ ...toScan(visibleScan(req, req.params.id)), log: converter.log(Number(req.params.id)) })));
+  // Workers (scans touching their areas) get the scan without its conversion log.
+  app.get('/api/scans/:id', wrap((req, res) => res.json({ ...toScan(visibleScan(req, req.params.id)),
+    ...(req.user.role === 'master' ? { log: converter.log(Number(req.params.id)) } : {}) })));
 
   // The scan's ground surface for "height above ground" (Display panel): built in the background the first time.
   app.get('/api/scans/:id/ground', wrap((req, res) => {
@@ -584,9 +586,10 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
     await moveToTrash(db, cfg, { kind: 'scan', projectId: row.project_id, scanId: row.id, folder: scanDir(cfg, row.project_id, row.id), label: row.name, userId: req.user.id });
     live?.send((u) => u.role === 'master', { type: 'trash-changed' });
     live?.send((u) => u.role === 'master', { type: 'scan-deleted', scanId: row.id, projectId: row.project_id });
-    // Areas cut from this scan need rebuilding.
-    for (const areaId of markAreasStale(db, row.project_id, [row.min_x, row.min_y, row.min_z], [row.max_x, row.max_y, row.max_z])) {
-      live?.send((u) => u.role === 'master', { type: 'area-changed', projectId: row.project_id, areaId });
+    // The workers of the areas it touched drop it from their view.
+    for (const areaId of areasTouching(db, row.project_id, [row.min_x, row.min_y, row.min_z], [row.max_x, row.max_y, row.max_z])) {
+      const a = access.areaRow(areaId);
+      live?.send((u) => u.role === 'master' || u.id === a?.worker_id, { type: 'area-changed', projectId: row.project_id, areaId });
     }
     res.json({ ok: true });
   }));
@@ -610,8 +613,7 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
   app.use('/api', layersRouter({ cfg, db, live, access }));
   app.use('/api', entitiesRouter({ db, live, access }));
   app.use('/api', historyRouter({ db, live, access }));
-  app.use('/api', areasRouter({ cfg, db, converter, live, access }));
-  app.get(['/data/areas/:id/:file', '/data/areas/:id/:ver/:file'], areaDataRoute({ cfg, db, access }));
+  app.use('/api', areasRouter({ db, live, access }));
   app.use('/api', exportRouter({ db, access }));
   app.use('/api', importRouter({ db, live, access }));
 
