@@ -139,6 +139,14 @@ describe('point normals', () => {
     assert.deepEqual(fs.readdirSync(cfg.uploadsDir), []);
   });
 
+  it('TP_NORMALS_BACKFILL=0: existing scans are left alone', async () => {
+    const a = addScan('A');
+    cfg.normalsBackfill = false;
+    await converter().resume();
+    assert.equal(normalsCalls.length, 0);
+    assert.equal(row(a.id).converted_at, OLD);
+  });
+
   it('without scipy on the server nothing is queued', async () => {
     const a = addScan('A');
     await converter({ normalsAvailable: async () => false }).resume();

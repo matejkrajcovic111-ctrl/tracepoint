@@ -677,7 +677,7 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
       const first = pump();
       // Scans from before normals get them once, in the background, one at a time (when the server can make them).
       const later = canNormals().then((ok) => {
-        if (ok) for (const r of ready) queue.push({ type: 'normals', kind: r.kind, id: r.id });
+        if (ok && cfg.normalsBackfill !== false) for (const r of ready) queue.push({ type: 'normals', kind: r.kind, id: r.id });
         return pump();
       });
       return Promise.all([first, later]);

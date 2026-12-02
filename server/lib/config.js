@@ -29,6 +29,8 @@ export function loadConfig(env = process.env) {
     // The AI classification service (tools/classify/), usually through an SSH tunnel from the GPU computer.
     // Python with laspy and lazrs, for LAZ export (install.sh makes one).
     python: env.TP_PYTHON || 'python3',
+    // TP_NORMALS_BACKFILL=0: existing scans do not get normals in the background (new conversions still do).
+    normalsBackfill: env.TP_NORMALS_BACKFILL !== '0',
     classifyUrl: (env.TP_CLASSIFY_URL || 'http://127.0.0.1:3500').replace(/\/+$/, ''),
     // The cadastre's WFS for C-KN parcels around the clouds (INSPIRE CadastralParcel); empty: the layer is off.
     parcelsWfs: (env.TP_PARCELS_WFS || '').trim(),
