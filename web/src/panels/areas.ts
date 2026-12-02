@@ -1,6 +1,6 @@
 // Work areas panel (masters, like Layers): every area with its colour and worker; the eye shows or hides its 3D
 // block, all on / all off, click to fly to it, open it on its own. What is hidden is remembered per project.
-import { Eye, EyeOff, LandPlot, Settings2, SquareArrowOutUpRight, Trash2 } from 'lucide';
+import { Eye, EyeOff, LandPlot, Pencil, Settings2, SquareArrowOutUpRight, Trash2 } from 'lucide';
 import { api, type Area } from '../api';
 import { fmtInt, h, icon, iconButton, modal, toast } from '../dom';
 import { t } from '../i18n';
@@ -14,6 +14,8 @@ export interface AreasPanelHooks {
   focus: (a: Area) => void;
   /** Start drawing a new area. */
   draw: () => void;
+  /** Edit an area's outline (corner handles over the view). */
+  edit: (a: Area) => void;
   /** An area was deleted here (reload the list). */
   deleted: (id: number) => void;
 }
@@ -93,6 +95,7 @@ export class AreasPanel {
         h('div', { class: 'tree-main clickable', onclick: () => this.hooks.focus(a) },
           h('div', { class: 'tree-label' }, a.name),
           h('div', { class: 'tree-sub faint' }, h('span', {}, a.workerName ?? t('area.noWorker')), h('span', {}, `· ${objects}`))),
+        iconButton(Pencil, t('area.edit'), () => this.hooks.edit(a), 'master'),
         h('a', { class: 'icon-btn', href: `/project/${this.projectId}?area=${a.id}`, title: t('area.open') }, icon(SquareArrowOutUpRight, 14)),
         iconButton(Trash2, t('common.delete'), () => this.remove(a), 'master'));
       return row;

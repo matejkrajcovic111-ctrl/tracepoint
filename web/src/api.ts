@@ -245,6 +245,9 @@ export const api = {
   createArea: (projectId: number, b: { name: string; polygon: [number, number][]; color: string; workerId: number | null }) =>
     request<Area>('POST', `/api/projects/${projectId}/areas`, b),
   updateArea: (id: number, b: Partial<{ name: string; color: string; workerId: number | null }>) => request<Area>('PATCH', `/api/areas/${id}`, b),
+  /** New outlines for several areas at once (editing; a shared corner changes both). */
+  shapeAreas: (projectId: number, areas: { id: number; polygon: [number, number][] }[]) =>
+    request<Area[]>('POST', `/api/projects/${projectId}/areas/shape`, { areas }),
   deleteArea: (id: number) => request('DELETE', `/api/areas/${id}`),
 
   scans: (projectId: number) => request<Scan[]>('GET', `/api/projects/${projectId}/scans`),

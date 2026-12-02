@@ -19,6 +19,7 @@ import { api, setAreaContext, type Area, type Entity, type Layer, type Project, 
 import { AreaBlocks } from './areas/blocks';
 import { openAreaDialog } from './areas/dialog';
 import { areaExtent, scanTouchesArea, showsInArea, type P2 } from './areas/geom';
+import { areaEditor } from './areas/edit';
 import { areaLasso } from './areas/lasso';
 import { CadController, TOOL_KEYS } from './cad/controller';
 import { COMMAND_ALIAS, COMMANDS, commandLabel } from './cad/commands';
@@ -184,6 +185,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   let polyBtn: HTMLElement | null = null;
   /** Drawing a work area (masters): corners over the 3D view. */
   let lasso: ReturnType<typeof areaLasso> | null = null;
+  /** Editing an area's outline (masters): corner handles over the 3D view. */
+  let editor: ReturnType<typeof areaEditor> | null = null;
   let areaBtn: HTMLElement | null = null;
   const drawArea = () => (controller ? controller.startArea() : toast(t('cad.noView'), 'error'));
   const areaSaved = (a: Area) => { areas = [...areas, a]; blocks?.set(shownAreas()); areasPanel.set(areas); };
@@ -200,6 +203,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       view?.fitExtent([Math.min(...xs), Math.min(...ys), a.minZ ?? 0], [Math.max(...xs), Math.max(...ys), a.maxZ ?? 0]);
     },
     draw: () => drawArea(),
+    edit: (a) => { if (!editor) { toast(t('cad.noView'), 'error'); return; } lasso?.stop(); polyClean?.off(); controller?.stop(); editor.edit(a.id); },
     deleted: () => void reloadAreas(),
   });
   areasPanel.set(areas);
@@ -269,7 +273,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { id: 'measure', name: t('toolbar.measure'), buttons: [tool(DistanceIcon, `${t('modify.dist')} (DI)`, true, () => controller?.runCommand('dist'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
       tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()),
-      isMaster ? (() => { const b = tool(PolyCleanIcon, t('poly.button'), true, () => { lasso?.stop(); polyClean?.toggle(); }); b.classList.add('master'); polyBtn = b; return b; })() : null,
+      isMaster ? (() => { const b = tool(PolyCleanIcon, t('poly.button'), true, () => { lasso?.stop(); editor?.stop(); polyClean?.toggle(); }); b.classList.add('master'); polyBtn = b; return b; })() : null,
       topLockBtn] },
     // Work areas: masters draw them (AREA) and can hide the coloured blocks.
     { id: 'project', name: t('toolbar.project'), buttons: [
@@ -385,7 +389,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       { separator: true, label: '' },
       { label: `${t('clip.keep')}…`, master: true, disabled: clip?.active ? false : t('clip.needBox'), action: () => cleanPoints?.('keep') },
       { label: `${t('clip.remove')}…`, danger: true, disabled: clip?.active ? false : t('clip.needBox'), action: () => cleanPoints?.('remove') },
-      { label: t('poly.title'), master: true, checked: () => !!polyClean?.on, action: () => { lasso?.stop(); polyClean?.toggle(); } },
+      { label: t('poly.title'), master: true, checked: () => !!polyClean?.on, action: () => { lasso?.stop(); editor?.stop(); polyClean?.toggle(); } },
       { label: `${t('pending.apply')}…`, master: true, disabled: pending?.count ? false : t('pending.none'), action: () => pending?.apply() },
       { separator: true, label: '' },
       { label: `${t('area.screen')}…`, master: true, action: () => (location.href = `/project/${project.id}/areas`) },
@@ -550,6 +554,13 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       // Areas drawn in an area view would only snap to that one; the lasso always offers every other area.
       lasso = areaLasso(view, () => areas, newArea);
       lasso.onChange(() => areaBtn?.classList.toggle('active', !!lasso?.on));
+      editor = areaEditor(view, () => areas, async (list) => {
+        const saved = await api.shapeAreas(project.id, list);
+        const byId = new Map(saved.map((a) => [a.id, a]));
+        areas = areas.map((a) => byId.get(a.id) ?? a);
+        blocks?.set(shownAreas());
+        areasPanel.set(areas);
+      });
     }
     viewportEl.append(clipUi.element, legend);
     // North arrow (bottom right): turns with the view.
@@ -604,11 +615,11 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       onPoint: (n) => toolPanel.pointSaved(n),
       ...(isMaster ? {
         onArea: (corners: V3[]) => newArea(corners.map((p) => [p[0], p[1]] as P2)),
-        drawArea: () => { polyClean?.off(); lasso?.start(); },
+        drawArea: () => { polyClean?.off(); editor?.stop(); lasso?.start(); },
       } : {}),
       onSelection: (ids) => propsPanel.show(ids),
       onToolChange: (name) => {
-        if (name) lasso?.stop(); // a drawing tool takes the clicks: no area lasso at the same time
+        if (name) { lasso?.stop(); editor?.stop(); } // a drawing tool takes the clicks: no area lasso or editing
         toolPanel.setTool(name);
         for (const b of toolbar.querySelectorAll<HTMLElement>('[data-tool]')) b.classList.toggle('active', b.dataset.tool === name);
         // Tool settings hold the point code and, for lines and polylines, "points at vertices".
@@ -646,12 +657,21 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     areas = await api.areas(project.id).catch(() => areas);
     blocks?.set(shownAreas());
     areasPanel.set(areas);
+    editor?.refresh();
     if (!area) return;
     const now = areas.find((a) => a.id === area.id);
     // The area was deleted or given to someone else: back to the project.
     if (!now) { location.href = `/project/${project.id}`; return; }
-    // A scan touching it was added, rebuilt or deleted.
+    const reshaped = JSON.stringify(now.polygon) !== JSON.stringify(area.polygon);
     Object.assign(area, now);
+    if (reshaped) {
+      // A master changed its outline: the filter, the scans shown and Reset view follow.
+      view?.setAreaFilter(area.polygon);
+      scans.setOnly((s) => scanTouchesArea(s, area.polygon));
+      const box = areaExtent(area.polygon, area.minZ, area.maxZ);
+      view?.setHome(box.min, box.max);
+    }
+    // A scan touching it was added, rebuilt or deleted (or the outline now touches others).
     await scans.sync();
   };
   /** In an area view, objects of other areas (masters get all of them live) stay out. */

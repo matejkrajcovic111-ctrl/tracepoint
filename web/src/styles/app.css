@@ -604,6 +604,11 @@ pre.log { margin: 0; padding: 8px; max-height: 200px; overflow: auto; font-size:
 /* A work area being drawn (areas/lasso.ts): closed back to the first corner. */
 .area-lasso-draft { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
 .area-lasso-draft polygon { fill: rgba(59, 130, 246, 0.14); stroke: #3b82f6; stroke-width: 2; stroke-dasharray: 6 4; }
+.area-edit polygon { stroke-dasharray: none; }
+.area-edit polygon.neighbour { fill: rgba(245, 158, 11, 0.10); stroke: #f59e0b; stroke-dasharray: 6 4; }
+.area-edit rect { fill: #fff; stroke: #3b82f6; stroke-width: 2; }
+.area-edit rect.on { fill: #3b82f6; }
+.area-edit text.plus { fill: #3b82f6; font: 700 16px/1 system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .polyclean-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px;
   max-width: calc(100% - 120px); padding: 6px 10px; border-radius: var(--radius-sm); background: rgba(20, 22, 26, 0.88); border: 1px solid #ff3b3b;
   color: #e6e8eb; font-size: var(--fs-sm); }
