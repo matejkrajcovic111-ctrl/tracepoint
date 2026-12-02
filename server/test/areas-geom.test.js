@@ -1,7 +1,7 @@
 // Geometry of work areas: valid polygons, overlap between areas, objects touching an area.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { entityInside, entityTouches, extentTouches, insidePolygon, polygonsOverlap, validatePolygon } from '../lib/areas.js';
+import { entityInside, entityTouches, ownerAfter, extentTouches, insidePolygon, polygonsOverlap, validatePolygon } from '../lib/areas.js';
 
 const X = -487300; const Y = -1212548;
 const sq = (x0, y0, s) => [[X + x0, Y + y0], [X + x0 + s, Y + y0], [X + x0 + s, Y + y0 + s], [X + x0, Y + y0 + s]];
@@ -81,5 +81,21 @@ describe('is an object entirely inside an area (workers draw only there)', () =>
     assert.equal(entityInside(U, g('circle', { c: [2, 2, 0], r: 1.5 })), true);
     assert.equal(entityInside(U, g('circle', { c: [2, 2, 0], r: 3 })), false);
     assert.equal(entityInside(U, g('circle', { c: [5, 2, 0], r: 2.5 })), false); // reaches into the notch
+  });
+});
+
+describe('who owns drawing after areas changed shape', () => {
+  const A = { id: 1, poly: [[0, 0], [10, 0], [10, 10], [0, 10]] };
+  const B = { id: 2, poly: [[10, 0], [20, 0], [20, 10], [10, 10]] };
+  const pt = (x) => ({ type: 'point', geometry: { p: [x, 5, 0] } });
+  const line = (x1, x2) => ({ type: 'line', geometry: { a: [x1, 5, 0], b: [x2, 5, 0] } });
+  it('stays while it touches its own area', () => {
+    assert.equal(ownerAfter([A, B], line(8, 15), 1), 1);
+    assert.equal(ownerAfter([A, B], pt(10), 1), 1); // on the border
+  });
+  it('goes to the area containing it, else the first it touches, else none', () => {
+    assert.equal(ownerAfter([A, B], pt(15), 1), 2);
+    assert.equal(ownerAfter([A, B], line(15, 25), 1), 2);
+    assert.equal(ownerAfter([A, B], pt(30), 1), null);
   });
 });

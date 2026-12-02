@@ -185,3 +185,13 @@ export function entityInside(poly, e) {
   if (e.type === 'polyline' && g.closed && v.length > 2) segs.push([v[v.length - 1], v[0]]);
   return segs.every(([a, b]) => segmentInside(poly, a, b));
 }
+
+/**
+ * Which area a drawn object belongs to after areas changed shape: its own area while it still touches it; else the
+ * area containing it entirely; else the first area it touches; else none (the whole project). areas: [{ id, poly }].
+ */
+export function ownerAfter(areas, e, current) {
+  const own = areas.find((a) => a.id === current);
+  if (own && entityTouches(own.poly, e)) return current;
+  return (areas.find((a) => entityInside(a.poly, e)) ?? areas.find((a) => entityTouches(a.poly, e)))?.id ?? null;
+}

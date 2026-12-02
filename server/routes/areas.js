@@ -1,7 +1,8 @@
 // Work areas: /api/projects/:id/areas and /api/areas/:id. Masters make and manage areas; a worker sees the areas
 // assigned to them. An area has no cloud of its own: the viewer shows the project's scans and hides the outside.
 import express from 'express';
-import { extentTouches, polygonsOverlap, validatePolygon } from '../lib/areas.js';
+import { extentTouches, ownerAfter, polygonsOverlap, validatePolygon } from '../lib/areas.js';
+import { tx } from '../lib/db.js';
 import { fail, needMaster, needUser, text, wrap } from '../lib/http.js';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
@@ -121,6 +122,48 @@ export function areasRouter({ db, live, access }) {
     const a = row(id);
     changed(a);
     res.status(201).json(toArea(a));
+  }));
+
+  /**
+   * New outlines for several areas at once (editing: a shared corner moves both): all valid, no overlap among them
+   * or with the others, saved together. Drawing an area no longer touches goes to the area now covering it
+   * (lib/areas.js ownerAfter); the workers of areas that gained or lost drawing reload it.
+   */
+  r.post('/projects/:id/areas/shape', wrap((req, res) => {
+    needMaster(req);
+    const p = access.visibleProject(req, req.params.id);
+    const list = req.body?.areas;
+    if (!Array.isArray(list) || !list.length || list.length > 50) fail(400, 'Send the new outlines of 1 to 50 areas.');
+    const all = access.projectAreas(p.id);
+    const shapes = new Map();
+    for (const item of list) {
+      const a = all.find((x) => x.id === Number(item?.id));
+      if (!a) fail(404, 'No such area.');
+      try { shapes.set(a.id, validatePolygon(item.polygon, { maxCorners: MAX_AREA_CORNERS })); } catch (e) { fail(400, e.message); }
+    }
+    const next = all.map((a) => ({ ...a, poly: shapes.get(a.id) ?? a.poly }));
+    for (const a of next.filter((x) => shapes.has(x.id))) {
+      const other = next.find((b) => b.id !== a.id && polygonsOverlap(a.poly, b.poly));
+      if (other) fail(409, `This area overlaps the area "${other.name}". Areas may share a border but not overlap.`);
+    }
+    const moved = new Set(); // areas that gained or lost drawing
+    tx(db, () => {
+      for (const [id, poly] of shapes) db.prepare('UPDATE areas SET polygon = ? WHERE id = ?').run(JSON.stringify(poly), id);
+      const ids = [...shapes.keys()];
+      const rows = db.prepare(`SELECT id, type, geometry, area_id FROM entities
+          WHERE project_id = ? AND deleted_at IS NULL AND area_id IN (${ids.map(() => '?').join(',')})`).all(p.id, ...ids);
+      for (const e of rows) {
+        const to = ownerAfter(next, { type: e.type, geometry: JSON.parse(e.geometry) }, e.area_id);
+        if (to === e.area_id) continue;
+        db.prepare('UPDATE entities SET area_id = ? WHERE id = ?').run(to, e.id);
+        moved.add(e.area_id);
+        if (to != null) moved.add(to);
+      }
+    });
+    for (const id of shapes.keys()) changed(row(id));
+    const workers = new Set(next.filter((a) => moved.has(a.id) && a.worker_id != null).map((a) => a.worker_id));
+    if (moved.size) live?.send((u) => u.role === 'master' || workers.has(u.id), { type: 'entities-reload', projectId: p.id });
+    res.json([...shapes.keys()].map((id) => toArea(row(id))));
   }));
 
   r.patch('/areas/:id', wrap((req, res) => {
