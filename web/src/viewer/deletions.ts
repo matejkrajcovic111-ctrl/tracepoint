@@ -50,6 +50,18 @@ export function deletionKeeps(list: readonly Deletion[], origin: V3): (x: number
   };
 }
 
+/** A top-down "camera" (column-major): an origin-relative point maps to its own (x, y), w = 1, at any height. */
+const PLAN_M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+
+/**
+ * A work area as a permanent 'keep' deletion: everything outside the plan polygon (real coordinates) is hidden,
+ * through the full height. It goes through the same shader, keep test and picking as the pending deletions.
+ */
+export function planKeep(polygon: readonly (readonly [number, number])[], origin: V3): Deletion {
+  const poly = polygon.map(([x, y]) => [x - origin[0], y - origin[1]] as [number, number]);
+  return { id: -1, mode: 'keep', shape: { polygons: [{ m: PLAN_M, poly }] } };
+}
+
 /**
  * One texture row per shape (RGBA float):
  * texel 0: (kind 1 box | 2 polygon, deletion index, corners, mode 0 remove | 1 keep);

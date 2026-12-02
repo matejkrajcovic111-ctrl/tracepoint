@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PointCloudMaterial } from 'potree-core';
-import { deletionKeeps, encodeDeletions, type Deletion, type V3 } from '../src/viewer/deletions.ts';
+import { deletionKeeps, encodeDeletions, planKeep, type Deletion, type V3 } from '../src/viewer/deletions.ts';
 import { addDeletionFilter, patchMaterial } from '../src/viewer/shaderfix.ts';
 
 const O: V3 = [-487000, -1212000, 250];
@@ -82,5 +82,32 @@ describe('the point shader hides deleted points', () => {
     assert.ok(m.uniforms.tpSel && m.uniforms.tpSelOn && m.uniforms.tpSelRows);
     // The selection (polygons drawn, not yet deleted) shows red, after every colour mode and the brightness step.
     assert.match(m.vertexShader, /rgbBrightness, 0\.0, 1\.0\);\n\t\tif \(tpSelHit\) vColor\.rgb = mix\(vColor\.rgb, vec3\(1\.0, 0\.12, 0\.08\), 0\.8\);/);
+  });
+});
+
+describe('the work-area filter (a plan polygon kept, everything else hidden)', () => {
+  it('keeps exactly the points inside the plan polygon, at any height', () => {
+    const o: V3 = [-487000, -1212000, 200];
+    const sq: [number, number][] = [[-487010, -1212010], [-487000, -1212010], [-487000, -1212000], [-487010, -1212000]];
+    const keeps = deletionKeeps([planKeep(sq, o)], o);
+    assert.equal(keeps(-487005, -1212005, 150), true);
+    assert.equal(keeps(-487005, -1212005, 900), true);
+    assert.equal(keeps(-486999, -1212005, 250), false);
+    assert.equal(keeps(-487005, -1211990, 250), false);
+  });
+  it('the area filter and a pending removal both hide', () => {
+    const o: V3 = [0, 0, 0];
+    const area = planKeep([[0, 0], [10, 0], [10, 10], [0, 10]], o);
+    const box: Deletion = { id: 1, mode: 'remove', shape: { box: { center: [5, 5, 0], size: [2, 2, 2], yaw: 0 } } };
+    const keeps = deletionKeeps([box, area], o);
+    assert.equal(keeps(5, 5, 0), false);
+    assert.equal(keeps(2, 2, 0), true);
+    assert.equal(keeps(20, 2, 0), false);
+  });
+  it('encodes to one shader row with its corners, as a keep', () => {
+    const e = encodeDeletions([planKeep([[0, 0], [10, 0], [10, 10]], [0, 0, 0])], [0, 0, 0]);
+    assert.equal(e.rows, 1);
+    assert.equal(e.data[2], 3);
+    assert.equal(e.data[3], 1);
   });
 });

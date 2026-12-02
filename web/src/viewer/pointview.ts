@@ -20,7 +20,7 @@ import {
 import { blendPose, depthOf, direction, easeInOut, lookAt, orbit, pan, TOP_PITCH, topDown, worldPerPixel, zoom, type Pose, type V3 } from './navmath';
 import { pickNearest, type PickSource } from './pick';
 import { patchMaterial } from './shaderfix';
-import { deletionKeeps, encodeDeletions, type Deletion } from './deletions';
+import { deletionKeeps, encodeDeletions, planKeep, type Deletion } from './deletions';
 import { Densifier } from './densifier';
 import { plainSky, skyCanvas, skyColorAt, skyFor } from './skies';
 import { groundHeightFrom, groundSamplesNear, pickOnScreen, type Station } from './photocam';
@@ -126,6 +126,8 @@ export class PointView {
   /** Pending deletions per scan (hidden on the GPU, skipped by picking) and each cloud's data texture. */
   private deletions = new Map<number, Deletion[]>();
   private deletionTextures = new Map<number, DataTexture>();
+  /** The open work area: everything outside its plan polygon is hidden in every scan (null: whole project). */
+  private areaFilter: Deletion | null = null;
   /** The selection being drawn for cleaning (red), shared by every cloud. */
   private selection: { tex: DataTexture; rows: number } | null = null;
   /** Called first on mouse events; return true to take the event (e.g. the clip box tool). */
@@ -730,6 +732,19 @@ export class PointView {
     for (const [scanId, pco] of this.clouds) this.applyDeletions(scanId, pco);
   }
 
+  /** A work area's plan polygon (real coordinates): everything outside it is hidden and never picked; null: none. */
+  setAreaFilter(polygon: [number, number][] | null) {
+    this.invalidate();
+    this.areaFilter = polygon ? planKeep(polygon, this.origin ?? [0, 0, 0]) : null;
+    for (const [scanId, pco] of this.clouds) this.applyDeletions(scanId, pco);
+  }
+
+  /** What hides points of a scan: its pending deletions and the work area. */
+  private deletionsOf(scanId: number): Deletion[] {
+    const list = this.deletions.get(scanId) ?? [];
+    return this.areaFilter ? [...list, this.areaFilter] : list;
+  }
+
   /** Polygons drawn for cleaning, not deleted yet: their points show red (null: none). */
   setSelection(polygons: { m: number[]; poly: [number, number][] }[] | null) {
     this.invalidate();
@@ -753,15 +768,15 @@ export class PointView {
   }
 
   private deletionKeepsFor(scanId: number) {
-    const list = this.deletions.get(scanId);
-    return list?.length ? deletionKeeps(list, this.origin ?? [0, 0, 0]) : null;
+    const list = this.deletionsOf(scanId);
+    return list.length ? deletionKeeps(list, this.origin ?? [0, 0, 0]) : null;
   }
 
   private applyDeletions(scanId: number, pco: PointCloudOctree) {
     const u = (pco.material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms;
     this.deletionTextures.get(scanId)?.dispose();
     this.deletionTextures.delete(scanId);
-    const list = this.deletions.get(scanId) ?? [];
+    const list = this.deletionsOf(scanId);
     const e = encodeDeletions(list, this.origin ?? [0, 0, 0]);
     if (!e.rows) { u.tpDelOn.value = 0; u.tpDelRows.value = 0; return; }
     const tex = new DataTexture(e.data, e.width, e.rows, RGBAFormat, FloatType);
