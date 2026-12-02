@@ -9,7 +9,8 @@ by hand when updating, and its notes say which.
 
 - Classes unticked in the Classification legend stay hidden in RGB and every other colour mode, so a classified
   cloud can be viewed in its real colours without, say, vehicles or pedestrians. The Display panel says how many
-  classes are hidden and **Show all** brings them back.
+  classes are hidden and **Show all** brings them back. Scans that were never classified always show in full,
+  also with "Never classified" unticked.
 
 ## 1.0.2 · 2026-12-02
 

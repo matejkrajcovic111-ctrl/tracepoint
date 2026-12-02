@@ -296,7 +296,8 @@ Ako vyzerá mračno, len pre vás (ukladá sa k účtu). **Obnoviť** hore vrát
 
 - **Body**: tvar (Štvorec, Kruh, Paraboloid), veľkosť podľa (Adaptívna alebo Pevná) a veľkosť.
 - **Farba**: **RGB** (farby skenera), **Výška**, **Intenzita**, **Klasifikácia** (s legendou: odškrtnutím sa trieda
-  skryje, len vám; ostane skrytá aj v RGB a ostatných farbách, kde **Zobraziť všetky** vráti všetky triedy) a:
+  skryje, len vám; ostane skrytá aj v RGB a ostatných farbách, kde **Zobraziť všetky** vráti všetky triedy;
+  skeny, ktoré neboli klasifikované, sa ukážu vždy celé) a:
   - **Sken**: každý sken vlastnou farbou. Kde sa skeny prekrývajú, stena či obrubník videné dvakrát v dvoch farbách
     znamenajú, že skeny nesedia.
   - **Výška** má dve voľby. **Pásma** (0,1 až 2 m) opakujú farby v každom pásme ako vrstevnice, takže obrubníky,

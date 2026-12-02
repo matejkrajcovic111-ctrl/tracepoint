@@ -298,7 +298,7 @@ How the cloud looks, for you only (kept with your account). **Reset** at the top
 - **Points**: shape (Square, Circle, Paraboloid), sizing (Adaptive or Fixed) and size.
 - **Colour**: **RGB** (the scanner's colours), **Height**, **Intensity**, **Classification** (with a legend: untick a
   class to hide it, for you only; it stays hidden in RGB and the other colours too, where **Show all** brings every
-  class back), and:
+  class back; scans never classified always show in full), and:
   - **Scan**: every scan in its own colour. Where scans overlap, a wall or kerb seen twice in two colours shows that
     the scans do not line up.
   - **Height** has two options. **Bands** (0.1 to 2 m) repeats the colours every band like contour lines, so kerbs,

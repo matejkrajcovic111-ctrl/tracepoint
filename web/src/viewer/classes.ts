@@ -28,13 +28,6 @@ export const CLASSES: readonly PointClass[] = Object.freeze([
 
 export const CLASS_CODES = CLASSES.map((c) => c.code);
 
-/** The hidden classes as the point shader's bit mask (shaderfix.ts tpClassHide: bit n = class n hidden). */
-export function classMask(hidden: readonly number[]): number {
-  let m = 0;
-  for (const c of hidden) if (Number.isInteger(c) && c >= 0 && c <= 31) m |= 1 << c;
-  return m;
-}
-
 /** { code: [r, g, b, a] (0-1), DEFAULT } for potree-core (it wants Vector4s; the caller converts). */
 export function classPalette(hidden: readonly number[]): Record<string | number, [number, number, number, number]> {
   const out: Record<string | number, [number, number, number, number]> = { DEFAULT: [0.6, 0.6, 0.6, 1] };

@@ -111,6 +111,21 @@ export interface AttrInfo { name: string; min: number[]; max: number[] }
 
 const varies = (a: AttrInfo | undefined) => !!a && a.min.some((v, i) => v !== a.max[i]);
 
+/** The hidden classes as the point shader's bit mask (shaderfix.ts tpClassHide: bit n = class n hidden). */
+export function classMask(hidden: readonly number[]): number {
+  let m = 0;
+  for (const c of hidden) if (Number.isInteger(c) && c >= 0 && c <= 31) m |= 1 << c;
+  return m;
+}
+
+/**
+ * The hidden classes for one scan's shader (classMask). Only a scan whose classes vary has them hidden: a
+ * scan never classified is all class 0 ("Never classified") and must not vanish when that class is unticked.
+ */
+export function scanClassMask(attrs: AttrInfo[], hidden: readonly number[]): number {
+  return varies(attrs.find((a) => a.name === 'classification')) ? classMask(hidden) : 0;
+}
+
 const ATTRIBUTE_OF: Partial<Record<ColorMode, string>> = { rgb: 'rgb', intensity: 'intensity', classification: 'classification', time: 'gps-time' };
 
 /**

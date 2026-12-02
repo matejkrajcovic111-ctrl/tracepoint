@@ -15,7 +15,7 @@ import {
 import type { Scan } from '../api';
 import type { Box } from './boxmath';
 import {
-  attributeRange, availableColorModes, brightnessToShader, DEFAULT_DISPLAY, detailToNodePixels, effectiveColorMode, scanColor, type AttrInfo, type ColorMode, type DisplaySettings,
+  attributeRange, availableColorModes, brightnessToShader, DEFAULT_DISPLAY, detailToNodePixels, effectiveColorMode, scanClassMask, scanColor, type AttrInfo, type ColorMode, type DisplaySettings,
 } from './display';
 import { blendPose, depthOf, direction, easeInOut, lookAt, orbit, pan, TOP_PITCH, topDown, worldPerPixel, zoom, type Pose, type V3 } from './navmath';
 import { pickNearest, type PickSource } from './pick';
@@ -27,7 +27,7 @@ import { groundHeightFrom, groundSamplesNear, pickOnScreen, type Station } from 
 import { DEFAULT_GROUND_H, disposePhotoSphere, makePhotoSphere, setSphereGround, sphereTextures, setSphereOpacity, type SpotPhoto } from './photosphere';
 import { exitPose, photoFades, transitionMs } from './phototransition';
 import { groundZAt, type GroundGrid } from './groundlookup';
-import { classMask, classPalette } from './classes';
+import { classPalette } from './classes';
 import { MotionBudget } from './motionbudget';
 import { RedrawGate, SETTLE_MS } from './redraw';
 import { createWorkerDecoder, installBrotliDecoder, type Attr, type Decoder, type PoolLike, type WorkerLike } from './brotlipool';
@@ -651,7 +651,7 @@ export class PointView {
       const ground = fromGround ? this.grounds.get(scanId) : undefined;
       // Unticked classes stay hidden in every colour mode, in scans that have classes (a scan without them would
       // be all class 0 and vanish with "never classified").
-      u.tpClassHide.value = availableColorModes([this.attrs.get(scanId) ?? []]).includes('classification') ? classMask(d.hiddenClasses) : 0;
+      u.tpClassHide.value = scanClassMask(this.attrs.get(scanId) ?? [], d.hiddenClasses);
       u.tpBand.value = mode === 'height' && d.heightBand > 0 ? 1 : 0;
       u.tpGroundOn.value = ground?.state === 'ready' ? 1 : 0;
       if (ground?.state === 'ready') { u.tpGround.value = ground.texture; u.tpGroundBox.value = new Vector4(...ground.box); }
