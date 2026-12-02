@@ -268,7 +268,15 @@ The **File** menu.
 4. Masters see everyone's drawing live and the areas as coloured see-through blocks (the eye button on the Project
    toolbar, or the **Work areas** panel to switch single areas). Giving an area to another worker lets the new worker
    change everything in it, including the earlier worker's drawing.
-5. **Progress** on the Work areas screen: objects in the area drawn by its worker, changes in the last week, when and
+5. **Editing an area** (masters): the pencil in the **Work areas** panel shows a handle on every corner and a **+**
+   in the middle of every edge. Click a corner, then its new place (snapping as when drawing); a neighbour's corner
+   on the same spot moves with it, so moving a shared border enlarges one area and shrinks the other. **+** adds a
+   corner there (into the neighbour too when the edge is shared); a clicked corner and `Delete` removes it (at
+   least 3 stay). **Move area**: a base point, then the target. Each step is saved at once; `Ctrl+Z` / `Ctrl+Y`
+   undo and redo, `Esc` cancels a move or ends editing. A change that would make areas overlap is refused. Drawing
+   an area no longer touches goes to the area now covering it, or to the whole project; drawing still touching it
+   stays. Workers see the new outline at once.
+6. **Progress** on the Work areas screen: objects in the area drawn by its worker, changes in the last week, when and
    by whom the last change was (orange after 3 days), and small bars of the changes over the last 14 days.
 
 ## Who drew what, and when

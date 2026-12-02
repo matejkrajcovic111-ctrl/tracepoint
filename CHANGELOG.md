@@ -3,6 +3,17 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
+## 1.0.2 · 2026-12-02
+
+### Work areas
+
+- Masters edit an area's outline: the pencil in the Work areas panel shows corner handles and a + on every edge.
+  Move a corner (a neighbour's corner on the same spot moves with it, so a shared border shifts and one area grows
+  while the other shrinks), add or delete corners, or move the whole area. Each step is saved at once and can be
+  undone with Ctrl+Z. Changes that would make areas overlap are refused.
+- Drawing an area no longer touches after a change goes to the area now covering it, or to the whole project.
+- Workers with a changed area open see the new outline at once.
+
 ## 1.0.1 · 2026-12-02
 
 ### Work areas

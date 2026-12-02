@@ -267,7 +267,15 @@ Ponuka **Súbor**.
 4. Hlavní vidia kresbu všetkých naživo a oblasti ako farebné priehľadné bloky (tlačidlo s okom na paneli Projekt
    alebo panel **Pracovné oblasti** na jednotlivé oblasti). Keď oblasť pridelíte inému pracovníkovi, nový môže meniť
    všetko v nej, aj kresbu predchádzajúceho.
-5. **Postup** na obrazovke Pracovné oblasti: koľko objektov v oblasti nakreslil jej pracovník, koľko zmien bolo za
+5. **Úprava oblasti** (hlavní): ceruzka v paneli **Pracovné oblasti** ukáže úchop na každom rohu a **+** v strede
+   každej hrany. Kliknite roh, potom jeho nové miesto (prichytávanie ako pri kreslení); roh susednej oblasti na tom
+   istom mieste sa pohne s ním, takže posunom spoločnej hranice sa jedna oblasť zväčší a druhá zmenší. **+** pridá
+   roh (pri spoločnej hrane aj do susednej); kliknutý roh a `Delete` ho odoberie (ostanú aspoň 3). **Posunúť
+   oblasť**: základný bod, potom cieľ. Každý krok sa uloží hneď; `Ctrl+Z` / `Ctrl+Y` vráti a zopakuje, `Esc` zruší
+   posun alebo ukončí úpravu. Zmenu, po ktorej by sa oblasti prekrývali, server odmietne. Kresba, ktorej sa oblasť
+   už nedotýka, prejde do oblasti, ktorá ju teraz pokrýva, alebo do celého projektu; kresba, ktorej sa ešte dotýka,
+   ostane. Pracovníci uvidia nový obrys hneď.
+6. **Postup** na obrazovke Pracovné oblasti: koľko objektov v oblasti nakreslil jej pracovník, koľko zmien bolo za
    posledný týždeň, kedy a kto naposledy niečo zmenil (oranžovo po 3 dňoch) a stĺpčeky zmien za posledných 14 dní.
 
 ## Kto čo nakreslil a kedy
