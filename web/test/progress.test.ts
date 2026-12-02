@@ -10,6 +10,7 @@ describe('parseProgress', () => {
   });
   it('reads cleaning progress and ignores chatter', () => {
     assert.deepEqual(parseProgress('[CLEANING 42%]'), { percent: 42, stage: 'cleaning' });
+    assert.deepEqual(parseProgress('[NORMALS 30%]'), { percent: 30, stage: 'normals' });
     assert.equal(parseProgress('INFO(indexer.cpp:1699): finished indexing chunk r4206'), null);
     assert.equal(parseProgress('CPU: 89%'), null);
   });

@@ -78,5 +78,18 @@ class NormalsTest(unittest.TestCase):
         self.assertTrue(np.all(las.NormalX == 0) and np.all(las.NormalY == 0) and np.all(las.NormalZ == 0))
 
 
+    def test_too_little_disk_stops_before_writing(self):
+        src = os.path.join(self.tmp, "d.las")
+        write_las(src, self.rng.uniform(0, 10, (100, 3)))
+        old = normals.MARGIN
+        normals.MARGIN = 10**18
+        try:
+            with self.assertRaises(normals.NotEnoughDisk):
+                normals.run([src], os.path.join(self.tmp, "out"))
+        finally:
+            normals.MARGIN = old
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "out")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

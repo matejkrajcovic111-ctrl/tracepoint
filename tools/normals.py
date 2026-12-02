@@ -25,6 +25,11 @@ from scipy.spatial import cKDTree
 NAMES = ("NormalX", "NormalY", "NormalZ")
 CHUNK = 2_000_000
 BATCH = 300_000
+MARGIN = 2_000_000_000
+
+
+class NotEnoughDisk(Exception):
+    pass
 
 
 def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None):
@@ -36,6 +41,11 @@ def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None):
             mins.append(r.header.mins)
             maxs.append(r.header.maxs)
     n_all = int(sum(counts))
+    # Working files (about 23 B per point) and the LAZ output (about 11 B), with a margin left for everything else.
+    need = 40 * n_all + MARGIN
+    free = shutil.disk_usage(out_dir).free
+    if free < need:
+        raise NotEnoughDisk(f"not enough free disk space for normals (need {need / 1e9:.1f} GB, {free / 1e9:.1f} GB free)")
     lo = np.min(mins, axis=0)
     hi = np.max(maxs, axis=0)
     work = tempfile.mkdtemp(prefix="normals-", dir=out_dir)
@@ -170,7 +180,11 @@ def main():
             last[0] = pct
             print(f"progress {pct}", flush=True)
 
-    outs = run(a.inputs, a.out, progress=say)
+    try:
+        outs = run(a.inputs, a.out, progress=say)
+    except NotEnoughDisk as e:
+        print(str(e), file=sys.stderr, flush=True)
+        return 3
     print(json.dumps(outs), flush=True)
 
 

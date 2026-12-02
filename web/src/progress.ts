@@ -6,11 +6,12 @@ const STAGES: Record<string, string> = { COUNTING: 'counting', DISTRIBUTING: 'di
 
 /**
  * PotreeConverter 2 prints `[ 78%, 63s], [INDEXING: 35%, duration: 20s, …][RAM: …, CPU: 89%]`: the first number is
- * the whole run, the bracket after it the current stage. Cleaning prints `[CLEANING 42%]`. Other lines → null.
+ * the whole run, the bracket after it the current stage. Cleaning prints `[CLEANING 42%]`, the normals
+ * before a conversion `[NORMALS 40%]`. Other lines → null.
  */
 export function parseProgress(line: string): Progress | null {
-  const clean = line.match(/^\s*\[CLEANING\s+(\d+(?:\.\d+)?)%\]/);
-  if (clean) return { percent: Number(clean[1]), stage: 'cleaning' };
+  const own = line.match(/^\s*\[(CLEANING|NORMALS)\s+(\d+(?:\.\d+)?)%\]/);
+  if (own) return { percent: Number(own[2]), stage: own[1].toLowerCase() };
   const m = line.match(/^\s*\[\s*(\d+(?:\.\d+)?)%\s*,[^\]]*\]\s*,?\s*\[([A-Z]+)\s*:/);
   if (m) return { percent: Number(m[1]), stage: STAGES[m[2]] ?? m[2].toLowerCase() };
   const plain = line.match(/^\s*\[\s*(\d+(?:\.\d+)?)%/);

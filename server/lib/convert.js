@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { extentTouches } from './areas.js';
 import { applyDone, pendingFor } from './deletions.js';
 import { denoiseOctreeParallel, filterOctreeParallel } from './parallel.js';
@@ -48,6 +49,58 @@ export function removeAreaClouds(cfg) {
   }
 }
 
+const NORMALS_PY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../tools/normals.py');
+const NORMAL_NAMES = ['NormalX', 'NormalY', 'NormalZ'];
+/**
+ * Disk a scan's normals need while they are added to an existing octree, per point: its LAS export (about 34 B),
+ * normals.py's working files (about 23 B) and LAZ output (about 11 B), then the new octree (about 11 B), measured on
+ * a 24.9 M point scan; plus a margin that stays free for everything else.
+ */
+export const NORMALS_BYTES_PER_POINT = 80;
+export const NORMALS_MARGIN = 2e9;
+
+/** Whether an octree's metadata.json carries per-point normals (shading in the viewer). */
+export const hasNormals = (metadata) => NORMAL_NAMES.every((n) => (metadata?.attributes || []).some((a) => a.name === n));
+
+/**
+ * tools/normals.py on LAS/LAZ parts: the same parts as LAZ with NormalX/Y/Z, in `out`. Throws with the script's last
+ * error line (scipy missing, not enough disk, …).
+ */
+export function computeNormals({ cfg, files, out, onProgress = () => {} }) {
+  return new Promise((resolve, reject) => {
+    const [cmd, args] = lowPriority(cfg.python, [NORMALS_PY, '--out', out, ...files]);
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let last = '', err = '', rest = '';
+    child.stdout.on('data', (chunk) => {
+      const lines = (rest + chunk.toString('utf8')).split(/\r?\n/);
+      rest = lines.pop();
+      for (const l of lines) {
+        const m = /^progress (\d+)$/.exec(l.trim());
+        if (m) onProgress(Number(m[1]) / 100); else if (l.trim()) last = l.trim();
+      }
+    });
+    child.stderr.on('data', (chunk) => { err = (err + chunk.toString('utf8')).slice(-4000); });
+    child.on('error', (e) => reject(new Error(`normals could not start (${cfg.python}): ${e.message}`)));
+    child.on('close', (code) => {
+      if (rest.trim()) last = rest.trim();
+      if (code !== 0) {
+        const lines = err.trim().split(/\r?\n/);
+        return reject(new Error(lines[lines.length - 1] || `normals stopped with exit code ${code}`));
+      }
+      try { resolve(JSON.parse(last)); } catch { reject(new Error('normals gave no output files')); }
+    });
+  });
+}
+
+/** Whether the server's Python can compute normals (numpy, scipy and laspy installed). */
+export function pythonHasNormals(cfg) {
+  return new Promise((resolve) => {
+    const child = spawn(cfg.python, ['-c', 'import numpy, scipy.spatial, laspy'], { stdio: 'ignore' });
+    child.on('error', () => resolve(false));
+    child.on('close', (code) => resolve(code === 0));
+  });
+}
+
 /** Real extent and point count from a Potree 2 metadata.json (the octree's boundingBox is the cubic root). */
 export function readOctreeInfo(metadata) {
   const pos = (metadata.attributes || []).find((a) => a.name === 'position');
@@ -70,7 +123,8 @@ const encodingOf = (dir) => {
   try { return JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf8')).encoding || 'DEFAULT'; } catch { return null; }
 };
 
-export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeConverter, denoiseToLas = denoiseOctreeParallel, classifiers = null, sweep = noiseSweep, filterParts = filterOctreeParallel, freeBytes = freeDiskBytes }) {
+export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeConverter, denoiseToLas = denoiseOctreeParallel, classifiers = null, sweep = noiseSweep, filterParts = filterOctreeParallel, freeBytes = freeDiskBytes,
+  addNormals = (o) => computeNormals({ cfg, ...o }), normalsAvailable = () => pythonHasNormals(cfg) }) {
   const queue = [];
   let busy = false;
   let current = null; // the job being worked on
@@ -86,6 +140,8 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
   const markDenoised = (scanId, level, trashId) => db.prepare(`UPDATE scans SET denoise_level = ?, denoise_trash_id = ?,
       denoised_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`).run(level, trashId, scanId);
   const logs = new Map(); // scanId -> last lines
+  let normalsOk = null; // whether the server can make normals, checked once
+  const canNormals = () => (normalsOk ??= Promise.resolve().then(normalsAvailable).catch(() => false));
 
   const emit = (scanId, event) => {
     onEvent({ scanId, ...event });
@@ -130,8 +186,10 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     await fsp.rm(out, { recursive: true, force: true });
     await fsp.mkdir(out, { recursive: true });
     setStatus(scanId, 'converting');
+    const normalsDir = path.join(cfg.uploadsDir, randomUUID());
     try {
-      await run({ cfg, files, out, onLine: (l) => log(scanId, l) });
+      const inputs = await withNormals(scanId, files, normalsDir);
+      await run({ cfg, files: inputs, out, onLine: (l) => log(scanId, l) });
       const meta = JSON.parse(await fsp.readFile(path.join(out, 'metadata.json'), 'utf8'));
       const info = readOctreeInfo(meta);
       // The upload goes before the scan is marked ready, so "ready" means the job has fully finished.
@@ -150,6 +208,82 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
       // A half-written octree can be gigabytes; the upload stays, so Retry starts clean.
       await fsp.rm(out, { recursive: true, force: true }).catch(() => {});
       setStatus(scanId, 'failed', { error: err.message });
+    } finally {
+      await fsp.rm(normalsDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  /**
+   * The files to convert: the parts with normals added (in dir), or the parts as they are when normals cannot be
+   * made here (no scipy, not enough disk, an error); the scan then converts as before, without shading.
+   */
+  async function withNormals(scanId, files, dir) {
+    if (!(await canNormals())) return files;
+    log(scanId, 'Normals: computing (for shading)');
+    let step = -1;
+    try {
+      return await addNormals({ files, out: dir, onProgress: (f) => {
+        const pct = Math.floor(f * 10) * 10;
+        if (pct !== step) { step = pct; log(scanId, `[NORMALS ${pct}%]`); }
+      } });
+    } catch (err) {
+      log(scanId, `Converting without normals: ${err.message}`);
+      await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+      return files;
+    }
+  }
+
+  /**
+   * Normals for an existing scan, in the background: its octree to LAS, normals, a new octree beside the old one
+   * (the scan stays viewable), swapped in when it matches. The old one is not kept in the bin (same points, nothing
+   * to undo); repairReencodes puts things right after a stop. Skipped when the disk is short.
+   */
+  async function normalsFor(job) {
+    const target = reencodeTarget(job);
+    if (!target) return;
+    const { dir } = target;
+    const readMeta = async () => JSON.parse(await fsp.readFile(path.join(dir, 'metadata.json'), 'utf8'));
+    let oldMeta;
+    try { oldMeta = await readMeta(); } catch { return; }
+    if (hasNormals(oldMeta)) return;
+    const say = (l) => log(job.id, l);
+    const need = NORMALS_BYTES_PER_POINT * (Number(oldMeta.points) || 0) + NORMALS_MARGIN;
+    if ((await freeBytes(cfg.uploadsDir)) < need) {
+      say(`Normals: not enough free disk space (need ${(need / 1e9).toFixed(1)} GB); the scan is left as it is.`);
+      return;
+    }
+    say('Normals: adding them to the scan (for shading)');
+    const tmp = path.join(cfg.uploadsDir, randomUUID());
+    const out = `${dir}.new`;
+    try {
+      await fsp.mkdir(tmp, { recursive: true });
+      const r = await filterParts({ dir, out: path.join(tmp, 'normals.las'), spec: {} });
+      const outs = await addNormals({ files: r.files, out: path.join(tmp, 'withnormals') });
+      // The LAS parts are not needed any more: their disk goes to the conversion.
+      for (const f of r.files) await fsp.rm(f, { force: true });
+      await fsp.rm(out, { recursive: true, force: true });
+      await fsp.mkdir(out, { recursive: true });
+      await run({ cfg, files: outs, out, onLine: () => {} });
+      const meta = JSON.parse(await fsp.readFile(path.join(out, 'metadata.json'), 'utf8'));
+      const info = readOctreeInfo(meta), before = readOctreeInfo(oldMeta);
+      const tol = Math.max(...(oldMeta.scale || [0.001]));
+      const same = hasNormals(meta) && info.points === r.kept &&
+        [0, 1, 2].every((k) => Math.abs(info.min[k] - before.min[k]) <= tol && Math.abs(info.max[k] - before.max[k]) <= tol);
+      if (!same) throw new Error('the scan with normals does not match; the old one is kept.');
+      // Deleted, cleaned or moved to the bin meanwhile: the folder is not this octree's any more.
+      if (!reencodeTarget(job) || hasNormals(await readMeta())) { await fsp.rm(out, { recursive: true, force: true }); return; }
+      await fsp.rename(dir, `${dir}.old`);
+      await fsp.rename(out, dir);
+      await fsp.rm(`${dir}.old`, { recursive: true, force: true });
+      const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      say('Normals: added');
+      db.prepare('UPDATE scans SET point_count = ?, converted_at = ? WHERE id = ?').run(info.points, now, job.id);
+      emit(job.id, { type: 'status', status: 'ready', error: null });
+    } catch (err) {
+      say(`Normals: ${err.message}`);
+      await fsp.rm(out, { recursive: true, force: true }).catch(() => {});
+    } finally {
+      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
     }
   }
 
@@ -373,11 +507,11 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     busy = true;
     try {
       while (queue.length) {
-        // Uploads and cleanings go before the background re-encodes.
-        const i = queue.findIndex((j) => j.type !== 'reencode');
+        // Uploads and cleanings go before the background re-encodes and normals.
+        const i = queue.findIndex((j) => j.type !== 'reencode' && j.type !== 'normals');
         const job = queue.splice(i >= 0 ? i : 0, 1)[0];
         current = job;
-        await (job.type === 'clean' ? clean(job) : job.type === 'reencode' ? reencode(job) : job.type === 'preview' ? preview(job) : convert(job.scanId));
+        await (job.type === 'clean' ? clean(job) : job.type === 'reencode' ? reencode(job) : job.type === 'normals' ? normalsFor(job) : job.type === 'preview' ? preview(job) : convert(job.scanId));
         if (job.type === 'convert') autoClean(job.scanId);
       }
     } finally {
@@ -540,7 +674,13 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
           WHERE s.status = 'ready' AND s.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY s.id`).all()
         .map((r) => ({ kind: 'scan', id: r.id, dir: scanDir(cfg, r.project_id, r.id) }));
       for (const r of ready) if (encodingOf(r.dir) === 'DEFAULT') queue.push({ type: 'reencode', kind: r.kind, id: r.id });
-      return pump();
+      const first = pump();
+      // Scans from before normals get them once, in the background, one at a time (when the server can make them).
+      const later = canNormals().then((ok) => {
+        if (ok) for (const r of ready) queue.push({ type: 'normals', kind: r.kind, id: r.id });
+        return pump();
+      });
+      return Promise.all([first, later]);
     },
     log: (scanId) => logs.get(scanId) || [],
     get busy() { return busy; },
