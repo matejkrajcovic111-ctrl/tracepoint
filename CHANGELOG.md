@@ -3,6 +3,19 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
+## 1.0.1 · 2026-12-02
+
+### Work areas
+- An area is ready the moment it is saved: no cloud is cut any more. Its view shows the project's scans with
+  everything outside the area hidden, through the full height, and follows new, cleaned and deleted scans by itself.
+  Rebuild cloud and the cutting progress are gone. The old cut clouds are deleted on the first start, which frees
+  their disk space.
+- A worker's browser loads the scans their area touches; picking, snapping and measuring reach only the points
+  inside the area, and the server keeps their drawing to it as before.
+- Drawing an area works like Polygon cleaning: corners over the 3D view while it still turns and zooms. Corners snap
+  exactly to the corners and edges of the other areas, in any view, so neighbours share their border. Areas have at
+  most 200 corners.
+
 ## 1.0.0 · 2026-12-01
 
 The first public release.

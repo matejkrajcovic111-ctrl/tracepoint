@@ -10,8 +10,8 @@ menu, or the sign-in window); Slovak names are given in brackets where it helps.
 
 - **Master** (Hlavný): sees every project, adds scans, draws work areas and gives them to workers, manages accounts
   and layers, cleans and classifies clouds, empties the bin.
-- **Worker** (Pracovník): sees only the projects they are added to, and works only inside their own work areas: that
-  area's cloud and the drawing in and around it. Workers have no whole-project view, no Project panel and no Work
+- **Worker** (Pracovník): sees only the projects they are added to, and works only inside their own work areas: the
+  cloud inside the area and the drawing in and around it. Workers have no whole-project view, no Project panel and no Work
   areas panel.
 
 The first master account is made with the setup code the installer prints (also in `setup-code.txt` in the data
@@ -59,7 +59,7 @@ The upload runs in the background and shows in the Project panel with percent, s
 the details or to cancel. **Keep the tab open until it ends: closing or reloading the tab stops the upload.** Each
 scan is then converted for the viewer, one after another (the status shows in the Project panel). Click a scan for
 its details and conversion log. A failed conversion can be retried; a scan can be renamed or deleted (**⋯**). You
-can add scans at any time: work areas they overlap are marked for rebuilding.
+can add scans at any time: they show in the work areas they overlap as soon as they are converted.
 
 ## Scan photos (masters)
 
@@ -252,14 +252,18 @@ The **File** menu.
 
 *Drawn by masters, used by workers.*
 
-1. A master draws an area with the **Work area** button or `AREA` (corners on the cloud, `Enter` closes; it snaps to
-   the outlines of other areas), or turns a selected closed polyline into one. Name, worker and colour. Areas never
-   overlap (a shared border is fine). One worker may have several areas.
-2. The server cuts a **separate cloud** for each area, exactly on its outline, from all scans it touches. Progress is
-   on the **Work areas** screen (Project → Work areas…). Scans added later mark the area for rebuilding; the master
-   starts it with **Rebuild cloud**.
-3. The worker opens the project and lands in their area (or chooses one) and sees only that cloud and the drawing in
-   and around it. Drawing in an area belongs to it; drawing of the whole project shows in every area it touches.
+1. A master draws an area with the **Work area** button or `AREA`, like Polygon cleaning: click the corners over the
+   3D view (dragging still turns the view, the wheel zooms). Each corner sticks to the cloud point clicked. Near
+   another area's outline it takes that area's corner or a point exactly on its edge (a marker shows which), so
+   neighbours share their border. `Enter`, a right click or a double click closes, `Backspace` takes the last corner
+   off, `Esc` cancels. A selected closed polyline also becomes an area. Name, worker and colour. Areas never overlap
+   (a shared border is fine), have at most 200 corners, and one worker may have several.
+2. The area is **ready at once**: nothing is cut or rebuilt. Its view shows the project's scans with everything
+   outside the area's outline hidden, through the full height. Scans added, cleaned or deleted later show the change
+   in the area by themselves.
+3. The worker opens the project and lands in their area (or chooses one) and sees only the cloud inside it and the
+   drawing in and around it. Their browser loads the scans the area touches; picking, snapping and measuring reach
+   only the points inside the area, and the server keeps their drawing to it. Drawing in an area belongs to it; drawing of the whole project shows in every area it touches.
 4. Masters see everyone's drawing live and the areas as coloured see-through blocks (the eye button on the Project
    toolbar, or the **Work areas** panel to switch single areas). Giving an area to another worker lets the new worker
    change everything in it, including the earlier worker's drawing.

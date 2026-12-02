@@ -10,15 +10,15 @@ numbered, and other entries and code comments refer to them by number.
 2. **2026-11-26 · DXF only, no DWG**. DWG is a closed format; empty DXF templates carry the layer table.
 3. **2026-11-26 · No coordinate transformation**. TXT and DXF use the coordinates of the uploaded clouds,
    negative S-JTSK stays negative.
-4. **2026-11-26 · Separate point cloud per work area**. Purpose is focus and no overlapping work, not
+4. **2026-11-26 · Separate point cloud per work area** (*superseded by 36*). Purpose is focus and no overlapping work, not
    secrecy. The master sees the full project and everyone's drawing live.
-5. **2026-11-26 · Area rebuild is started by the master**. A new overlapping scan flags the area as
+5. **2026-11-26 · Area rebuild is started by the master** (*superseded by 36*). A new overlapping scan flags the area as
    *needs rebuilding*; nothing changes under a worker's hands by itself. Drawing is stored apart from the cloud and
    survives rebuilds.
 6. **2026-11-26 · Layers: project defaults plus personal layers**. A worker's own layers are visible only
    to them and the master.
 7. **2026-11-26 · Runs on one Ubuntu server in the local network, used through a browser.**
-8. **2026-11-26 · Area clouds are cut with laspy, not PDAL.** PDAL is not packaged for Ubuntu 24.04; laspy + lazrs
+8. **2026-11-26 · Area clouds are cut with laspy, not PDAL.** (*superseded by 36*) PDAL is not packaged for Ubuntu 24.04; laspy + lazrs
    (BSD/MIT, pip) read and write LAS/LAZ in chunks and are enough for a polygon crop.
 9. **2026-11-26 · Licence AGPL-3.0-or-later**, as opcviewer, whose code is reused.
 10. **2026-11-26 · Dockable panels with dockview** (the point cloud is the main thing; panels can be closed,
@@ -53,7 +53,7 @@ numbered, and other entries and code comments refer to them by number.
     PotreeConverter 2 data from RGB. `viewer/shaderfix.ts` rewrites that branch on every shader rebuild; a test runs
     it on the installed potree-core shader, so an upgrade that changes the shader fails CI instead of silently
     losing the fix.
-20. **2026-11-26 · Disk: each work area keeps its own cut of the cloud.** A project needs roughly twice its raw
+20. **2026-11-26 · Disk: each work area keeps its own cut of the cloud.** (*superseded by 36*) A project needs roughly twice its raw
     scan size plus octrees; INSTALL.md gives the sizing. On a virtual machine, automatic checkpoints are best off:
     they block disk resizing and grow on the host disk.
 21. **2026-11-26 · Conversion needs RAM: swap on the server, clear failure message.** A 5 GB SLAM LAS
@@ -75,7 +75,8 @@ numbered, and other entries and code comments refer to them by number.
     now linear, so RGB passes unchanged; the brightness slider is applied on top.
 26. **2026-11-26 · Settings follow the user, on the server**. Replaces the browser storage of 10 and 18.
     Layout, display, theme and language are per user in the database, written shortly after each change.
-27. **2026-11-26 · Project members before work areas** (assigned from the project's menu). A
+27. **2026-11-26 · Project members before work areas** (assigned from the project's menu; *the cut cloud part is
+    superseded by 36*). A
     member worker sees the project but no whole scans; work areas add their area's cut cloud. Keeps the rule that
     workers only ever receive their own area's points.
 28. **2026-11-26 · Uploads in the background, per browser tab.** The upload is one HTTP request from the tab that
@@ -105,3 +106,11 @@ numbered, and other entries and code comments refer to them by number.
     (tables, blocks, layouts, dictionaries) is generated once with ezdxf (`tools/make-dxf-template.py`) and
     committed; the server adds layers, linetypes and entities with new handles. Still Windows-1250. Every change
     to the writer is checked by reading the output back with ezdxf's strict reader and audit.
+36. **2026-12-02 · Work areas hide instead of cut** (owner's decision). Cutting a cloud per area took too long. An
+    area is now a plan polygon the viewer applies as a permanent 'keep' deletion: the worker opens the project's
+    scans that touch the area and everything outside its outline is hidden and never picked. An area is ready at
+    once and follows new, cleaned and deleted scans by itself. The owner accepts that a worker's browser receives
+    those whole scans ("i dont mind if workers get all of the data in the background"); what must hold is that
+    workers draw only in their area and never see others' work, which the server enforces as before. Areas have at
+    most 200 corners (the shader's row). Drawing an area works like polygon cleaning and snaps exactly to the corners
+    and edges of the other areas. The old cut clouds are deleted on the first start.

@@ -35,7 +35,7 @@ server/
     parallel.js         octree → LAS on several CPU cores (filterworker.js)
     clean.js, deletions.js, denoise.js, noisepreview.js     cleaning: box and polygons, instant deletions, noise
     ground.js, groundgrid.js, classes.js, aiclassify.js     point classes: ground finder, AI classification client
-    areas.js            work-area geometry and cut clouds
+    areas.js            work-area geometry (polygons, overlap, which objects and scans touch an area)
     entities.js         drawn objects, operation log, undo/redo, point numbers per person
     export.js, importdxf.js, importtxt.js, dxflayers.js     DXF and TXT in and out (dxf2000-template.js: generated)
     pointexport.js, pointjobs.js                             point cloud export to LAS / LAZ
@@ -104,8 +104,10 @@ S-JTSK keep millimetre precision in 32-bit GPU buffers.
 - Every changing request needs the header `X-TP: 1`. A cross-site form cannot send it, which blocks CSRF.
 - Failed sign-ins are throttled per address and user name (10 per 10 minutes).
 - Projects: the master sees all. A worker sees the projects the master assigned them to (`project_members`; right-
-  click a project on the home page → *Assign users*). Whole scans and their point data (`/data/scans/<id>/<file>`)
-  stay master-only; a worker gets the cut cloud of their own work area.
+  click a project on the home page → *Assign users*). Masters read every scan's point data
+  (`/data/scans/<id>/<file>`); a worker reads the scans whose extent touches one of their own work areas
+  (`access.canReadScan`). An area view hides everything outside the area's plan polygon in the viewer (a permanent
+  'keep' deletion, `viewer/deletions.ts planKeep`), so no cloud is cut per area.
 - **Settings follow the user** (`user_prefs`, `/api/me/prefs`): panel layout, display settings, theme and language
   are stored on the server, so signing in on another PC brings them along. The browser keeps a copy (the sign-in
   page's theme; a fallback when offline). Settings saved only in a browser before this are moved up once.

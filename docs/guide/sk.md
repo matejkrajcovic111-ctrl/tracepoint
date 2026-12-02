@@ -56,8 +56,8 @@ Nahrávanie beží na pozadí a vidno ho v paneli Projekt s percentami, rýchlos
 uvidíte podrobnosti alebo ho zrušíte. **Kartu nechajte otvorenú, kým sa nahrávanie neskončí: zatvorenie alebo
 obnovenie karty ho zastaví.** Každý sken sa potom na serveri prevedie pre prehliadač, jeden po druhom (stav je v
 paneli Projekt). Kliknutím na sken uvidíte podrobnosti a záznam prevodu. Neúspešný prevod sa dá skúsiť znova; sken sa
-dá premenovať alebo vymazať (**⋯**). Skeny môžete pridávať kedykoľvek: pracovné oblasti, ktoré prekrývajú, sa označia
-na nové orezanie.
+dá premenovať alebo vymazať (**⋯**). Skeny môžete pridávať kedykoľvek: v pracovných oblastiach, ktoré prekrývajú, sa
+ukážu hneď po prevode.
 
 ## Fotky skenov (hlavní)
 
@@ -250,14 +250,19 @@ Ponuka **Súbor**.
 
 *Kreslia ich hlavní používatelia, pracujú v nich pracovníci.*
 
-1. Hlavný nakreslí oblasť tlačidlom **Pracovná oblasť** alebo príkazom `AREA` (rohy na mračne, `Enter` uzavrie;
-   prichytáva sa k obrysom iných oblastí), alebo z vybranej uzavretej lomenej čiary. Názov, pracovník a farba.
-   Oblasti sa neprekrývajú (spoločná hranica je v poriadku). Jeden pracovník môže mať viac oblastí.
-2. Server pre každú oblasť oreže **samostatné mračno**, presne podľa obrysu, zo všetkých skenov, ktorých sa dotýka.
-   Priebeh je na obrazovke **Pracovné oblasti** (Projekt → Pracovné oblasti…). Neskôr pridané skeny označia oblasť na
-   nové orezanie; hlavný ho spustí tlačidlom **Znova orezať mračno**.
-3. Pracovník otvorí projekt a ocitne sa vo svojej oblasti (alebo si vyberie) a vidí len jej mračno a kresbu v nej a
-   okolo nej. Kresba v oblasti patrí oblasti; kresba celého projektu sa ukáže v každej oblasti, ktorej sa dotýka.
+1. Hlavný nakreslí oblasť tlačidlom **Pracovná oblasť** alebo príkazom `AREA`, ako pri čistení polygónom: klikajte
+   rohy nad 3D pohľadom (ťahaním sa pohľad stále otáča, koliesko približuje). Každý roh sa prichytí k bodu mračna,
+   na ktorý kliknete. Pri obryse inej oblasti vezme jej roh alebo bod presne na jej hrane (značka ukáže ktorý), takže
+   susedné oblasti majú spoločnú hranicu. `Enter`, pravé tlačidlo alebo dvojklik uzavrie, `Backspace` odoberie
+   posledný roh, `Esc` zruší. Oblasťou sa môže stať aj vybraná uzavretá lomená čiara. Názov, pracovník a farba.
+   Oblasti sa neprekrývajú (spoločná hranica je v poriadku), majú najviac 200 rohov a jeden pracovník môže mať viac
+   oblastí.
+2. Oblasť je **hotová hneď**: nič sa neorezáva ani neprestavuje. Jej pohľad ukazuje skeny projektu a všetko mimo
+   obrysu oblasti je skryté, v celej výške. Neskôr pridané, vyčistené alebo zmazané skeny sa v oblasti prejavia
+   samy.
+3. Pracovník otvorí projekt a ocitne sa vo svojej oblasti (alebo si vyberie) a vidí len mračno vnútri nej a kresbu v nej
+   a okolo nej. Prehliadač načíta skeny, ktorých sa oblasť dotýka; výber, prichytávanie a meranie siahajú len na body
+   vnútri oblasti a server drží jeho kresbu v nej. Kresba v oblasti patrí oblasti; kresba celého projektu sa ukáže v každej oblasti, ktorej sa dotýka.
 4. Hlavní vidia kresbu všetkých naživo a oblasti ako farebné priehľadné bloky (tlačidlo s okom na paneli Projekt
    alebo panel **Pracovné oblasti** na jednotlivé oblasti). Keď oblasť pridelíte inému pracovníkovi, nový môže meniť
    všetko v nej, aj kresbu predchádzajúceho.

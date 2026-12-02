@@ -28,8 +28,8 @@ tracepoint keeps the clouds and the drawing in one place, on a server in your of
 1. **Install** it once on an Ubuntu server or virtual machine, with one script.
 2. **Add scans.** The master uploads LAS/LAZ files (and, from a Lixel K1, its 360° photos). The server converts
    each into a compressed octree, a quarter of the original size, that browsers stream in pieces.
-3. **Split the work.** The master draws work areas over the site and assigns them to people. Each area gets its own
-   cut of the cloud, rebuilt automatically when new scans overlap it.
+3. **Split the work.** The master draws work areas over the site and assigns them to people. An area is ready at once:
+   its view shows the project's scans with everything outside it hidden, new scans included.
 4. **Draw.** Workers open their area and draw points, lines and polylines on the cloud, with point snapping, height
    locks and the usual modify commands. Every change is saved on the server at once.
 5. **Export.** DXF (2D or 3D) and TXT, by layer or for the selection, in the national grid coordinates of the scans.

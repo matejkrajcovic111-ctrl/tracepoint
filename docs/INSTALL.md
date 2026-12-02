@@ -12,8 +12,8 @@ For the person who runs the server. Using the app: [guide/en.md](guide/en.md) (p
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
   ```
 - **Disk: about half the size of your scans as uncompressed LAS** (LAZ is compressed itself: count about 3 × its
-  size). Each scan is converted for the viewer, Brotli-compressed to about a quarter of the LAS, and every work
-  area keeps its own cut copy of its part. Leave room for the largest upload and its conversion on top.
+  size). Each scan is converted for the viewer, Brotli-compressed to about a quarter of the LAS (work areas
+  need no space of their own). Leave room for the largest upload and its conversion on top.
 - A free port for the app (3400 unless you choose another).
 - Internet access while installing (Ubuntu packages, Node.js, PotreeConverter, npm packages).
 - Only your own network or a VPN such as Tailscale. tracepoint is not made to be exposed to the open internet.
@@ -53,7 +53,7 @@ Put them in front of `bash`, e.g. `curl -fsSL … | sudo TP_PORT=8080 bash` (or 
 |---|---|---|
 | `TP_PORT` | `3400` | Port of the web app (first install only; later change it in the settings file) |
 | `TP_PREFIX` | `/opt/tracepoint` | App, Node.js and PotreeConverter |
-| `TP_DATA` | `/var/lib/tracepoint` | Data: database, scans, work area clouds, uploads, bin |
+| `TP_DATA` | `/var/lib/tracepoint` | Data: database, scans, uploads, bin |
 | `TP_IMPORT_FROM` | – | Data folder of an existing tracepoint to bring along (see *Moving an existing installation*) |
 | `TP_HTTPS` | `1` | `1` = HTTPS with the server's own certificate (see *HTTPS*); `0` = plain http. An update without it keeps the setting |
 | `TP_PARCELS_WFS` | – (off) | **Optional.** Switches on the cadastre parcels layer (Display → Parcels C-KN): the cadastre's WFS address (ÚGKK SR geoportal → INSPIRE download services → cadastral parcels; needs internet). Empty switches it off; an update without it keeps the setting |
@@ -65,7 +65,7 @@ Put them in front of `bash`, e.g. `curl -fsSL … | sudo TP_PORT=8080 bash` (or 
 | `/opt/tracepoint/app` | the app, built from your copy of the repository | root |
 | `/opt/tracepoint/node` | Node.js 24 (official build, checksum verified) | root |
 | `/opt/tracepoint/potreeconverter` | PotreeConverter 2.1.2 (official build, checksum verified) | root |
-| `/var/lib/tracepoint` | database, converted scans, area clouds, uploads, bin | tracepoint |
+| `/var/lib/tracepoint` | database, converted scans, uploads, bin | tracepoint |
 | `/etc/tracepoint/tracepoint.env` | settings | root |
 | `/etc/tracepoint/tls` | HTTPS: the server's certificate authority and certificate (the key readable by the service) | root |
 | `tracepoint.service` | systemd service, starts at boot, restarts after a crash | – |
