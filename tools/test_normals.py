@@ -1,4 +1,5 @@
 # Tests for tools/normals.py (python -m unittest tools/test_normals.py, with numpy, scipy and laspy).
+import math
 import os
 import sys
 import tempfile
@@ -97,23 +98,63 @@ class NormalsTest(unittest.TestCase):
         xyz = np.column_stack([xy, np.sin(xy[:, 0] / 3) + 0.2 * np.cos(xy[:, 1] / 2)])
         src = os.path.join(self.tmp, "w.las")
         write_las(src, xyz)
-        one = laspy.read(normals.run([src], os.path.join(self.tmp, "one"), tile_points=2000, workers=1)[0])
-        many = laspy.read(normals.run([src], os.path.join(self.tmp, "many"), tile_points=2000, workers=4)[0])
+        plenty = 1 << 40  # no tile is made smaller: both runs use the same tiles
+        one = laspy.read(normals.run([src], os.path.join(self.tmp, "one"), tile_points=2000, workers=1, memory=plenty)[0])
+        many = laspy.read(normals.run([src], os.path.join(self.tmp, "many"), tile_points=2000, workers=4, memory=plenty)[0])
         for name in normals.NAMES:
             np.testing.assert_array_equal(np.asarray(one[name]), np.asarray(many[name]))
 
-    def test_workers_follow_the_cores_and_the_free_memory(self):
-        gb = 1 << 30
-        # Plenty of memory: every core.
-        self.assertEqual(normals.pick_workers(cores=8, mem_available=64 * gb), 8)
-        self.assertEqual(normals.pick_workers(cores=32, mem_available=256 * gb), 32)
-        # Memory short: fewer workers, so the server keeps its reserve.
-        few = normals.pick_workers(cores=32, mem_available=4 * gb)
-        self.assertGreaterEqual(few, 1)
-        self.assertLessEqual(normals.RESERVE + few * normals.PER_WORKER, 4 * gb)
-        # Never less than one, even when memory is unknown or very low.
-        self.assertEqual(normals.pick_workers(cores=8, mem_available=0), 1)
-        self.assertEqual(normals.pick_workers(cores=8, mem_available=None), 1)
+    @unittest.skipUnless(normals.CAN_FORK, "parallel workers need fork (Linux)")
+    def test_too_little_memory_still_finishes_one_tile_at_a_time(self):
+        xy = self.rng.uniform(0, 20, (20000, 2))
+        src = os.path.join(self.tmp, "m.las")
+        write_las(src, np.column_stack([xy, 0.1 * xy[:, 0]]))
+        one = laspy.read(normals.run([src], os.path.join(self.tmp, "one"), tile_points=2000, workers=1, memory=1)[0])
+        many = laspy.read(normals.run([src], os.path.join(self.tmp, "many"), tile_points=2000, workers=4, memory=1)[0])
+        for name in normals.NAMES:
+            np.testing.assert_array_equal(np.asarray(one[name]), np.asarray(many[name]))
+        self.assertGreater(np.median(np.abs(np.asarray(many.NormalZ))), 100, "a plane: the normals were made")
+
+    def test_admission_keeps_the_running_tiles_within_the_memory(self):
+        gate = normals.Admission(budget=10, slots=3)
+        self.assertTrue(gate.fits(25), "one tile may always run, even a larger one")
+        gate.start(25)
+        self.assertFalse(gate.fits(1), "nothing else while it is over the budget")
+        gate.finish(25)
+        for need in (4, 4):
+            self.assertTrue(gate.fits(need))
+            gate.start(need)
+        self.assertFalse(gate.fits(3), "4 + 4 + 3 > 10")
+        self.assertTrue(gate.fits(2))
+        gate.start(2)
+        self.assertFalse(gate.fits(0), "all 3 slots taken")
+        unlimited = normals.Admission(budget=None, slots=2)
+        unlimited.start(10**12)
+        self.assertTrue(unlimited.fits(10**12))
+
+    def test_dense_scans_get_smaller_tiles_so_every_core_fits(self):
+        # Like a real scan: a dense strip along the scanner's path in a sparse surrounding.
+        sparse = self.rng.uniform(0, 200, (20000, 2))
+        strip = np.column_stack([self.rng.uniform(0, 200, 200000), self.rng.uniform(99, 101, 200000)])
+        xy = np.vstack([sparse, strip])
+        xyz = np.column_stack([xy, np.zeros(len(xy))]).astype(np.float32)
+        n = len(xyz)
+        slots = 4
+        big = normals.plan_tiles(xyz, n, 200.0, 200.0, 50000, None, slots)
+        cand = normals.neighbourhood(big[4], big[1], big[2]).max()
+        budget = slots * normals.tile_memory(cand // 4, big[4].max())  # too little for the first tiles
+        tile, nx, ny, margin, sizes = normals.plan_tiles(xyz, n, 200.0, 200.0, 50000, budget, slots)
+        self.assertLess(tile, big[0])
+        self.assertEqual(int(sizes.sum()), n)
+        fits = normals.tile_memory(normals.neighbourhood(sizes, nx, ny).max(), sizes.max()) * slots <= budget
+        self.assertTrue(fits or tile * normals.SHRINK < max(0.5, 10 * math.sqrt(200 * 200 / n)))
+
+    def test_neighbourhood_counts_the_tile_and_the_eight_around_it(self):
+        sizes = np.arange(1, 13)  # 4 x 3 tiles
+        near = normals.neighbourhood(sizes, 4, 3)
+        g = sizes.reshape(3, 4)
+        self.assertEqual(near[5], g[0:3, 0:3].sum())  # tile (1, 1): all nine
+        self.assertEqual(near[0], g[0:2, 0:2].sum())  # corner: four
 
 
 if __name__ == "__main__":

@@ -7,8 +7,11 @@
 # Built for scans larger than memory: coordinates, tile numbers, the tile order and the normals live in files on
 # disk (numpy memmaps) next to the output; the points are worked through tile by tile, each with its neighbouring
 # tiles up to a margin, so neighbours across tile and part borders are found. The tiles are shared out to worker
-# processes (fork; Linux), as many as the server's cores and free memory allow (pick_workers), each writing its own
-# points' rows of the normals file; the result is the same as on one core.
+# processes (fork; Linux), one per core, each writing its own points' rows of the normals file; the result is the same
+# as on one core. Memory decides how many run at once: a tile's need is estimated from its points and its neighbours'
+# (tile_memory, measured), a tile starts only while the estimates of the running ones plus its own fit in the free
+# memory less a reserve (Admission), and tiles are made smaller where the scan is dense, so that every core can work
+# even on the densest tile (plan_tiles). Real scans are far denser along the scanner's path than on average.
 #
 #   python normals.py --out DIR part1.las [part2.las ...]   → prints "progress N" lines, then the output paths (JSON)
 import argparse
@@ -17,6 +20,8 @@ import json
 import math
 import multiprocessing as mp
 import os
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 import shutil
 import sys
 import tempfile
@@ -31,10 +36,17 @@ BATCH = 300_000
 MARGIN = 2_000_000_000
 # Worker processes need fork (they share the memory-mapped files); elsewhere the tiles are worked through on one core.
 CAN_FORK = "fork" in mp.get_all_start_methods()
-# Memory kept free for the web server, the system and this script's main process, and the most one tile worker uses
-# (its tile with the tiles around it, their search tree and a query batch; measured, see PER_WORKER below).
+# Memory kept free for the web server, the system and this script's main process.
 RESERVE = 1536 << 20
-PER_WORKER = 900 << 20
+# One tile's memory (tile_memory): measured peaks of single tiles (2026-12-02, 0.5-16 M candidate points: 232 MB to
+# 1.1 GB) all lie under 300 MB + 70 B per candidate (its own and its neighbouring tiles' points) + 300 B per queried
+# point of a batch.
+TILE_BASE = 300 << 20
+PER_CANDIDATE = 70
+PER_QUERY = 300
+# Tiles are made smaller (side x SHRINK) at most this often while the densest one is too big for every core.
+SHRINK = 0.7
+SHRINK_STEPS = 10
 
 
 def cpu_cores():
@@ -64,20 +76,50 @@ def available_memory():
     return avail
 
 
-def pick_workers(cores, mem_available):
-    """Worker processes for the tiles: every core, as far as the free memory goes after the reserve; at least one.
-    Unknown memory: one (nothing to go by)."""
-    if not mem_available:
-        return 1
-    by_memory = (mem_available - RESERVE) // PER_WORKER
-    return int(max(1, min(cores, by_memory)))
+def memory_budget(mem_available):
+    """Bytes the tile workers may use together: the free memory less the reserve; None when the system does not tell."""
+    return None if mem_available is None else max(0, mem_available - RESERVE)
+
+
+def tile_memory(candidates, own):
+    """Estimated peak memory of one tile worker: candidates = its own and its 8 neighbouring tiles' points."""
+    return TILE_BASE + PER_CANDIDATE * int(candidates) + PER_QUERY * min(int(own), BATCH)
+
+
+def neighbourhood(sizes, nx, ny):
+    """Per tile: its points plus those of the (up to) 8 tiles around it."""
+    g = np.pad(np.asarray(sizes, np.int64).reshape(ny, nx), 1)
+    return sum(g[1 + dy:1 + dy + ny, 1 + dx:1 + dx + nx] for dy in (-1, 0, 1) for dx in (-1, 0, 1)).ravel()
+
+
+class Admission:
+    """Which tiles may run now: at most `slots` at once, and only while their estimated memory together stays within
+    `budget` (None: no limit). One tile may always run, so the work goes on even when a single tile is larger."""
+
+    def __init__(self, budget, slots):
+        self.budget, self.slots, self.used, self.running = budget, slots, 0, 0
+
+    def fits(self, need):
+        if self.running == 0:
+            return True
+        return self.running < self.slots and (self.budget is None or self.used + need <= self.budget)
+
+    def start(self, need):
+        self.used += need
+        self.running += 1
+
+    def finish(self, need):
+        self.used -= need
+        self.running -= 1
 
 
 class NotEnoughDisk(Exception):
     pass
 
 
-def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None, workers=None):
+def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None, workers=None, memory=None):
+    """workers: tiles worked on at once at most (default: every core); memory: bytes they may use together (default:
+    the free memory less RESERVE)."""
     os.makedirs(out_dir, exist_ok=True)
     counts, mins, maxs = [], [], []
     for f in inputs:
@@ -95,7 +137,7 @@ def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None, w
     hi = np.max(maxs, axis=0)
     work = tempfile.mkdtemp(prefix="normals-", dir=out_dir)
     try:
-        normals = _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers)
+        normals = _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers, memory)
         outs = []
         offset = 0
         for f, n in zip(inputs, counts):
@@ -109,7 +151,7 @@ def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None, w
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers):
+def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers, memory):
     mm = lambda name, dtype, shape: np.lib.format.open_memmap(os.path.join(work, name), "w+", dtype, shape)
     normals = mm("normals.npy", np.int8, (max(n_all, 1), 3))
     if n_all == 0:
@@ -125,19 +167,16 @@ def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers):
                 xyz[off:off + n, 1] = ch.y - lo[1]
                 xyz[off:off + n, 2] = ch.z - lo[2]
                 off += n
-    # Square tiles in plan of about tile_points points each (on average).
     w, d = max(hi[0] - lo[0], 1e-6), max(hi[1] - lo[1], 1e-6)
-    tile = max(math.sqrt(w * d * tile_points / n_all), 0.5)
-    nx, ny = int(w // tile) + 1, int(d // tile) + 1
-    spacing = math.sqrt(w * d / n_all)
-    margin = min(tile, max(0.2, 10 * spacing))
+    slots = max(1, int(workers if workers is not None else cpu_cores())) if CAN_FORK else 1
+    budget = memory if memory is not None else memory_budget(available_memory())
+    if budget is None:
+        slots = 1  # nothing to go by: one tile at a time
+    tile, nx, ny, margin, sizes = plan_tiles(xyz, n_all, w, d, tile_points, budget, slots)
     tid = mm("tile.npy", np.int32, (n_all,))
-    sizes = np.zeros(nx * ny, np.int64)
     for a in range(0, n_all, CHUNK):
         b = min(n_all, a + CHUNK)
-        t = (xyz[a:b, 0] // tile).astype(np.int64).clip(0, nx - 1) + nx * (xyz[a:b, 1] // tile).astype(np.int64).clip(0, ny - 1)
-        tid[a:b] = t
-        sizes += np.bincount(t, minlength=nx * ny)
+        tid[a:b] = _tile_ids(xyz[a:b], tile, nx, ny)
     starts = np.concatenate([[0], np.cumsum(sizes)[:-1]])
     # Point indices grouped by tile (a counting sort, chunk by chunk; ascending within each tile).
     order = mm("order.npy", np.int32 if n_all < 2**31 else np.int64, (n_all,))
@@ -151,27 +190,67 @@ def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers):
         dest = pos[ts] + (np.arange(len(ts)) - np.repeat(first, cnt))
         order[dest] = (np.arange(a, b))[s]
         pos[u] += cnt
-    tiles = np.nonzero(sizes)[0].tolist()
-    if workers is None:
-        workers = pick_workers(cpu_cores(), available_memory())
-    workers = max(1, min(int(workers), len(tiles))) if CAN_FORK else 1
+    near = neighbourhood(sizes, nx, ny)
+    need = {t: tile_memory(near[t], sizes[t]) for t in np.nonzero(sizes)[0].tolist()}
+    # Largest first: the big ones are not left for the end, when the other cores would be idle.
+    pending = sorted(need, key=need.get, reverse=True)
+    slots = min(slots, len(pending)) if pending else 1
     # What the tile workers read (forked: they share these, the memory-mapped files included).
     _STATE.update(xyz=xyz, order=order, starts=starts, sizes=sizes, normals=normals, nx=nx, ny=ny, tile=tile,
-                  margin=margin, k=k, threads=-1 if workers == 1 else 1)
+                  margin=margin, k=k, threads=-1 if slots == 1 else 1)
     done = 0
     try:
-        if workers == 1:
-            for t in tiles:
+        if slots == 1:
+            for t in pending:
                 done += _tile(t)
                 progress(int(95 * done / n_all))
         else:
-            with mp.get_context("fork").Pool(workers) as pool:
-                for n in pool.imap_unordered(_tile, tiles, chunksize=1):
-                    done += n
-                    progress(int(95 * done / n_all))
+            gate = Admission(budget, slots)
+            running = {}
+            with ProcessPoolExecutor(max_workers=slots, mp_context=mp.get_context("fork")) as pool:
+                while pending or running:
+                    for t in list(pending):
+                        if not gate.fits(need[t]):
+                            continue
+                        gate.start(need[t])
+                        running[pool.submit(_tile, t)] = t
+                        pending.remove(t)
+                    finished, _ = wait(running, return_when=FIRST_COMPLETED)
+                    for f in finished:
+                        gate.finish(need[running.pop(f)])
+                        done += f.result()
+                        progress(int(95 * done / n_all))
+    except BrokenProcessPool:
+        raise RuntimeError("a normals worker was stopped by the system (out of memory?); the scan is left as it is")
     finally:
         _STATE.clear()
     return normals
+
+
+def _tile_ids(xy, tile, nx, ny):
+    """The tile number of each point (rows of x, y, ...)."""
+    return (xy[:, 0] // tile).astype(np.int64).clip(0, nx - 1) + nx * (xy[:, 1] // tile).astype(np.int64).clip(0, ny - 1)
+
+
+def plan_tiles(xyz, n_all, w, d, tile_points, budget, slots):
+    """Square tiles in plan of about tile_points points each on average, made smaller (down to the neighbour margin)
+    while the densest tile's memory would not let every slot work: tile_memory of the largest neighbourhood at most
+    budget / slots. Returns tile side, nx, ny, margin and the points per tile."""
+    spacing = math.sqrt(w * d / n_all)
+    smallest = max(0.5, 10 * spacing)
+    tile = max(math.sqrt(w * d * tile_points / n_all), 0.5)
+    for step in range(SHRINK_STEPS + 1):
+        nx, ny = int(w // tile) + 1, int(d // tile) + 1
+        sizes = np.zeros(nx * ny, np.int64)
+        for a in range(0, n_all, CHUNK):
+            sizes += np.bincount(_tile_ids(xyz[a:min(n_all, a + CHUNK)], tile, nx, ny), minlength=nx * ny)
+        if budget is None or step == SHRINK_STEPS or tile * SHRINK < smallest:
+            break
+        if tile_memory(neighbourhood(sizes, nx, ny).max(), sizes.max()) * slots <= budget:
+            break
+        tile *= SHRINK
+    margin = min(tile, max(0.2, 10 * spacing))
+    return tile, nx, ny, margin, sizes
 
 
 _STATE = {}
