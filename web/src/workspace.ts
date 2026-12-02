@@ -670,6 +670,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       scans.setOnly((s) => scanTouchesArea(s, area.polygon));
       const box = areaExtent(area.polygon, area.minZ, area.maxZ);
       view?.setHome(box.min, box.max);
+      // Whole-project drawing shows by where it lies: what the new outline touches may differ.
+      void cad.reloadEntities();
     }
     // A scan touching it was added, rebuilt or deleted (or the outline now touches others).
     await scans.sync();

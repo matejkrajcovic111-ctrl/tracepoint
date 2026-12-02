@@ -10,6 +10,7 @@ import { h, toast } from '../dom';
 import { t } from '../i18n';
 import type { PointView } from '../viewer/pointview';
 import { DrapeCache } from './drape';
+import { editKey } from './editkeys';
 import { deleteCorner, insertCorner, moveCorner, translate, type Shapes } from './shape';
 import { snapToAreas, type Outline, type P2 } from './snap';
 
@@ -231,16 +232,18 @@ export function areaEditor(view: PointView, areas: () => Area[], save: ShapeSave
   view.element.addEventListener('mouseleave', () => { cursor = null; render(); });
   addEventListener('keydown', (e) => {
     if (id == null || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
-    const k = e.key.toLowerCase();
-    if (e.key === 'Escape') { if (grab || moving) { grab = null; moving = null; update(); } else stop(); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && selected != null && !grab) {
+    const action = editKey({ key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, { busy: !!(grab || moving), selected });
+    if (!action) return;
+    if (action === 'cancel') { grab = null; moving = null; update(); }
+    else if (action === 'stop') stop();
+    else if (action === 'delete' && selected != null) {
+      grab = null; // a corner just clicked is grabbed: Delete removes it instead of placing it
       const before = all();
       const after = deleteCorner(before, id, selected);
-      if (!after) toast(t('area.minCorners'), 'error');
+      if (!after) { toast(t('area.minCorners'), 'error'); update(); }
       else void commit(before, after);
-    } else if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) void step(undo, redo, true);
-    else if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) void step(redo, undo, false);
-    else return;
+    } else if (action === 'undo') void step(undo, redo, true);
+    else if (action === 'redo') void step(redo, undo, false);
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
@@ -259,7 +262,20 @@ export function areaEditor(view: PointView, areas: () => Area[], save: ShapeSave
     update();
   }
   /** The area was deleted meanwhile: stop. */
-  function refresh() { if (id != null && !current()) stop(); else if (id != null) update(); }
+  function refresh() {
+    if (id == null) return;
+    if (!current()) { stop(); return; }
+    // Another master changed an outline meanwhile: a move in progress started from the old ones, so it is dropped.
+    if (grab) {
+      const now = all();
+      const stale = [...grab.base].some(([k, poly]) => {
+        const q = now.get(k);
+        return !grab!.extra.has(k) && JSON.stringify(q) !== JSON.stringify(poly);
+      }) || [...grab.extra].some((k) => !now.has(k));
+      if (stale) grab = null;
+    }
+    update();
+  }
 
   update();
   return {
