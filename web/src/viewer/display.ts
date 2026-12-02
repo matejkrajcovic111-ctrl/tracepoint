@@ -38,6 +38,8 @@ export interface DisplaySettings {
   sky: Sky;
   /** Cadastre parcels (C-KN) around the clouds, laid on the ground. */
   parcels: boolean;
+  /** Multisampling: smooth edges of lines and points, as in 3Dsurvey (taking effect when the view is created). */
+  smoothEdges: boolean;
 }
 
 export const SHAPES: Shape[] = ['square', 'round', 'paraboloid'];
@@ -70,6 +72,7 @@ export const DEFAULT_DISPLAY: Readonly<DisplaySettings> = Object.freeze({
   heightFrom: 'sea',
   sky: 'theme',
   parcels: false,
+  smoothEdges: true,
 });
 
 const clamp = (v: unknown, r: { min: number; max: number }, fallback: number) =>
@@ -98,6 +101,7 @@ export function normalizeDisplay(raw: unknown): DisplaySettings {
     heightFrom: oneOf(r.heightFrom, HEIGHT_FROM, d.heightFrom),
     sky: oneOf(r.sky, SKIES, d.sky),
     parcels: typeof r.parcels === 'boolean' ? r.parcels : d.parcels,
+    smoothEdges: typeof r.smoothEdges === 'boolean' ? r.smoothEdges : d.smoothEdges,
   };
 }
 

@@ -19,13 +19,20 @@ describe('normalizeDisplay', () => {
   });
 
   it('keeps valid values', () => {
-    const s = { shape: 'paraboloid', size: 2.5, sizeMode: 'fixed', budget: 17, detail: 2.5, denseView: false, edl: false, edlStrength: 1, edlRadius: 2, color: 'intensity', brightness: 0.35, hiddenClasses: [3, 5], heightBand: 0.5, heightFrom: 'ground', sky: 'gradient', parcels: true };
+    const s = { shape: 'paraboloid', size: 2.5, sizeMode: 'fixed', budget: 17, detail: 2.5, denseView: false, edl: false, edlStrength: 1, edlRadius: 2, color: 'intensity', brightness: 0.35, hiddenClasses: [3, 5], heightBand: 0.5, heightFrom: 'ground', sky: 'gradient', parcels: true, smoothEdges: false };
     assert.deepEqual(normalizeDisplay(s), s);
   });
 
   it('has no Smooth surfaces setting any more (an old saved "smooth" is dropped)', () => {
     assert.ok(!('smooth' in DEFAULT_DISPLAY));
     assert.ok(!('smooth' in normalizeDisplay({ smooth: true })));
+  });
+
+  it('smooth edges are on by default, also for settings saved before they existed', () => {
+    assert.equal(DEFAULT_DISPLAY.smoothEdges, true);
+    assert.equal(normalizeDisplay({ edl: false }).smoothEdges, true);
+    assert.equal(normalizeDisplay({ smoothEdges: 'no' }).smoothEdges, true);
+    assert.equal(normalizeDisplay({ smoothEdges: false }).smoothEdges, false);
   });
 
   it('replaces unknown choices and clamps numbers', () => {

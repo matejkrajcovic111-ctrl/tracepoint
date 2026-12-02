@@ -61,6 +61,14 @@ function write(key: string, keepalive: boolean) {
   return fetch(url, init).catch(() => { /* next change will try again */ });
 }
 
+/** Send what is still waiting now and wait for it (before reloading the page on purpose). */
+export async function flushPrefs(): Promise<void> {
+  const keys = [...timers.keys()];
+  for (const key of keys) clearTimeout(timers.get(key));
+  timers.clear();
+  await Promise.all(keys.map((key) => write(key, false)));
+}
+
 // Leaving the page: send what is still waiting.
 addEventListener('pagehide', () => {
   for (const [key, timer] of timers) { clearTimeout(timer); void write(key, true); }

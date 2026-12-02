@@ -194,6 +194,10 @@ export class CadRenderer {
   private readonly offFrame: () => void;
 
   constructor(view: PointView, model: CadModel) {
+    // Smooth ends for the opaque lines when the view multisamples (see-through ones would show a dot pattern;
+    // their long edges are smoothed by the multisampling itself).
+    this.lineMat.alphaToCoverage = view.smoothEdges;
+    this.measureMat.alphaToCoverage = view.smoothEdges;
     this.view = view;
     this.model = model;
     this.shapes = { ball: ballTexture(), cross: crossTexture(), ring: ringTexture() };

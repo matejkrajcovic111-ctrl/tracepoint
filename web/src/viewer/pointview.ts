@@ -5,7 +5,7 @@
 // rendered relative to the project origin. Poses, picks and everything the rest of the app sees stay in real
 // (float64) coordinates; only this module subtracts/adds the origin.
 import {
-  Box3, CanvasTexture, Color, DataTexture, RGBAFormat, EquirectangularReflectionMapping, FloatType, InstancedMesh, LinearFilter, Matrix4, MeshBasicMaterial, NearestFilter,
+  Box3, CanvasTexture, Color, DataTexture, RGBAFormat, EquirectangularReflectionMapping, FloatType, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, MeshBasicMaterial, NearestFilter,
   type Object3D, PerspectiveCamera, Quaternion, Raycaster, RedFormat, Scene, Sphere, SphereGeometry, SRGBColorSpace, Vector2, Vector3, Vector4,
   WebGLRenderer,
 } from 'three';
@@ -61,7 +61,12 @@ export interface ViewerOptions {
   /** Project origin (real coordinates); defaults to the first scan's minimum, rounded down to whole metres. */
   origin?: V3 | null;
   onCursor?: (pick: Pick | null) => void;
+  /** Multisampling (smooth edges of lines and points); fixed for the view's lifetime (display.ts smoothEdges). */
+  smoothEdges?: boolean;
 }
+
+/** Samples for the multisampled EDL buffer (where the graphics card can multisample its format). */
+const EDL_SAMPLES = 4;
 
 const FOV = 60;
 /** Photo spot balls (metres). */
@@ -190,7 +195,7 @@ export class PointView {
     this.element = element;
     this.options = options;
     this.origin = options.origin ?? null;
-    this.renderer = new WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: false });
+    this.renderer = new WebGLRenderer({ antialias: !!options.smoothEdges, alpha: false, preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.setClearColor(new Color(0x000000));
     this.renderer.domElement.style.display = 'block';
@@ -205,6 +210,31 @@ export class PointView {
     for (const type of ['pointerdown', 'pointermove', 'wheel']) element.addEventListener(type, poke, { passive: true, signal });
     for (const type of ['pointerup', 'keydown', 'keyup', 'tp-redraw', 'visibilitychange']) addEventListener(type, poke, { signal });
     this.resize();
+  }
+
+  /**
+   * With smooth edges, potree-core's EDL buffer (points drawn there first) is multisampled like the screen. It may
+   * replace that buffer on its first frame, so this runs before every frame; formats the card cannot multisample
+   * (asked once) stay as they are.
+   */
+  private edlSamplesOk: boolean | null = null;
+  /** Whether this view draws with multisampling (lines use it for their smooth ends too). */
+  get smoothEdges(): boolean { return !!this.options.smoothEdges; }
+  private multisampleEdl() {
+    if (!this.options.smoothEdges) return;
+    const rt = (this.pointRenderer as unknown as { edlPass?: { rtEDL?: { samples: number; texture: { type: number }; dispose(): void } } | null }).edlPass?.rtEDL;
+    if (!rt || rt.samples === EDL_SAMPLES) return;
+    if (this.edlSamplesOk === null) {
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      const fmt = rt.texture.type === FloatType ? gl.RGBA32F : rt.texture.type === HalfFloatType ? gl.RGBA16F : gl.RGBA8;
+      try {
+        const n = gl.getInternalformatParameter?.(gl.RENDERBUFFER, fmt, gl.SAMPLES) as Int32Array | null;
+        this.edlSamplesOk = !!n && n.length > 0 && Math.max(...n) >= EDL_SAMPLES;
+      } catch { this.edlSamplesOk = false; }
+    }
+    if (!this.edlSamplesOk) return;
+    rt.samples = EDL_SAMPLES;
+    rt.dispose(); // re-created multisampled on its next use
   }
 
   static async create(element: HTMLElement, options: ViewerOptions = {}): Promise<PointView> {
@@ -286,6 +316,7 @@ export class PointView {
       const id = (c.userData as { scanId?: number }).scanId ?? 0;
       return this.denseScans.has(id);
     }) : []);
+    this.multisampleEdl();
     this.pointRenderer.render({ renderer: this.renderer, scene: this.scene, camera: this.camera, pointClouds: clouds });
     if (this.cut.children.length) {
       const auto = this.renderer.autoClear;

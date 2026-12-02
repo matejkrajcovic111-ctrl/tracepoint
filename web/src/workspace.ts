@@ -535,7 +535,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   // ---- viewer + data ------------------------------------------------------------------------
   const syncTheme = () => { view?.setBackground(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'); cadRenderer?.refresh(); };
   try {
-    view = await PointView.create(viewportEl, { origin: project.origin, onCursor: showCursor });
+    view = await PointView.create(viewportEl, { origin: project.origin, onCursor: showCursor, smoothEdges: display.smoothEdges });
     view.onTopLock(syncTopLock);
     view.setDenseScans(project.denseScanIds ?? []);
     photos = createPhotoController(view, project.id, viewportEl);

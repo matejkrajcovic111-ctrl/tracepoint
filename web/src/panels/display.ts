@@ -1,7 +1,7 @@
 // Display panel: how the point clouds look. Point shape, size, colour mode, Eye-Dome Lighting and quality (point
 // budget, detail further away).
 // (How the drawing looks is in the CAD settings panel.) Settings are a personal viewing preference.
-import { clearPref, getPref, setPref } from '../prefs';
+import { clearPref, flushPrefs, getPref, setPref } from '../prefs';
 import { h, note } from '../dom';
 import { t, type Key } from '../i18n';
 import {
@@ -26,6 +26,21 @@ export class DisplayPanel {
     this.settings = normalizeDisplay(saved);
     this.render();
   }
+
+  /** Smooth edges: the view is created with it, so a change is saved first and then the page reloads. */
+  private smoothToggle() {
+    const box = h('input', { type: 'checkbox', checked: this.settings.smoothEdges }) as HTMLInputElement;
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      this.set('smoothEdges', box.checked);
+      await flushPrefs();
+      location.reload();
+    });
+    return h('label', { class: 'check', title: t('display.smoothEdgesHint') }, box, h('span', {}, t('display.smoothEdges')));
+  }
+
+  /** Smooth edges as saved: the 3D view is created with it (changing it reloads the page). */
+  get smoothEdges(): boolean { return this.settings.smoothEdges; }
 
   /** Connect to the 3D view: apply the settings now and refresh when scans (and so colour modes) change. */
   attach(view: PointView) {
@@ -98,6 +113,7 @@ export class DisplayPanel {
         h('button', { class: 'btn sm ghost', type: 'button', onclick: () => this.reset() }, t('display.reset'))),
       h('div', { class: 'display-body' },
         section(t('display.points'),
+          this.smoothToggle(),
           h('div', { class: 'field' }, h('span', {}, t('display.shape')),
             seg(SHAPES, s.shape, (v) => t(`display.shape.${v}` as Key), (v) => this.set('shape', v))),
           h('div', { class: 'field' }, h('span', {}, t('display.sizeMode')),
