@@ -30,7 +30,7 @@ export function areasRouter({ db, live, access }) {
     const [minZ, maxZ] = heights(a.project_id, polygon);
     return {
       id: a.id, projectId: a.project_id, name: a.name, polygon, color: a.color,
-      workerId: a.worker_id, workerName: a.worker_name ?? null, status: 'ready', minZ, maxZ, objectCount: a.object_count ?? 0,
+      workerId: a.worker_id, workerName: a.worker_name ?? null, minZ, maxZ, objectCount: a.object_count ?? 0,
     };
   };
   /** Masters, and the area's worker. */
@@ -116,7 +116,7 @@ export function areasRouter({ db, live, access }) {
     if (other) fail(409, `This area overlaps the area "${other.name}". Areas may share a border but not overlap.`);
     const color = colorOf(b.color);
     const workerId = assignee(p.id, b.workerId);
-    const id = Number(db.prepare(`INSERT INTO areas (project_id, name, polygon, color, worker_id, created_by) VALUES (?, ?, ?, ?, ?, ?)`)
+    const id = Number(db.prepare(`INSERT INTO areas (project_id, name, polygon, color, worker_id, created_by, status) VALUES (?, ?, ?, ?, ?, ?, 'ready')`)
       .run(p.id, name, JSON.stringify(poly), color, workerId, req.user.id).lastInsertRowid);
     const a = row(id);
     changed(a);

@@ -72,3 +72,10 @@ export function areaExtent(poly: P2[], minZ: number | null, maxZ: number | null)
   const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
   return { min: [Math.min(...xs), Math.min(...ys), minZ ?? 0], max: [Math.max(...xs), Math.max(...ys), maxZ ?? 0] };
 }
+
+/** Does a scan reach an area: its plan box touches the area's (the server's extentTouches); not converted: no. */
+export function scanTouchesArea(scan: { min?: number[] | null; max?: number[] | null }, poly: P2[]): boolean {
+  if (!scan.min || !scan.max) return false;
+  const { min, max } = areaExtent(poly, 0, 0);
+  return scan.min[0] <= max[0] && scan.max[0] >= min[0] && scan.min[1] <= max[1] && scan.max[1] >= min[1];
+}

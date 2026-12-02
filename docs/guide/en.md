@@ -263,7 +263,7 @@ The **File** menu.
    in the area by themselves.
 3. The worker opens the project and lands in their area (or chooses one) and sees only the cloud inside it and the
    drawing in and around it. Their browser loads the scans the area touches; picking, snapping and measuring reach
-   only the points inside the area, and the server keeps their drawing to it. Drawing in an area belongs to it; drawing of the whole project shows in every area it touches.
+   only the points inside the area, and what they draw belongs to the area. Drawing in an area belongs to it; drawing of the whole project shows in every area it touches.
 4. Masters see everyone's drawing live and the areas as coloured see-through blocks (the eye button on the Project
    toolbar, or the **Work areas** panel to switch single areas). Giving an area to another worker lets the new worker
    change everything in it, including the earlier worker's drawing.

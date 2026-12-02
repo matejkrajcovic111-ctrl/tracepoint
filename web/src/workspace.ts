@@ -18,7 +18,7 @@ import { createDockview, type DockviewApi, type IContentRenderer } from 'dockvie
 import { api, setAreaContext, type Area, type Entity, type Layer, type Project, type User, type V3 } from './api';
 import { AreaBlocks } from './areas/blocks';
 import { openAreaDialog } from './areas/dialog';
-import { areaExtent, showsInArea, type P2 } from './areas/geom';
+import { areaExtent, scanTouchesArea, showsInArea, type P2 } from './areas/geom';
 import { areaLasso } from './areas/lasso';
 import { CadController, TOOL_KEYS } from './cad/controller';
 import { COMMAND_ALIAS, COMMANDS, commandLabel } from './cad/commands';
@@ -269,7 +269,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { id: 'measure', name: t('toolbar.measure'), buttons: [tool(DistanceIcon, `${t('modify.dist')} (DI)`, true, () => controller?.runCommand('dist'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
       tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()),
-      isMaster ? (() => { const b = tool(PolyCleanIcon, t('poly.button'), true, () => polyClean?.toggle()); b.classList.add('master'); polyBtn = b; return b; })() : null,
+      isMaster ? (() => { const b = tool(PolyCleanIcon, t('poly.button'), true, () => { lasso?.stop(); polyClean?.toggle(); }); b.classList.add('master'); polyBtn = b; return b; })() : null,
       topLockBtn] },
     // Work areas: masters draw them (AREA) and can hide the coloured blocks.
     { id: 'project', name: t('toolbar.project'), buttons: [
@@ -385,7 +385,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       { separator: true, label: '' },
       { label: `${t('clip.keep')}…`, master: true, disabled: clip?.active ? false : t('clip.needBox'), action: () => cleanPoints?.('keep') },
       { label: `${t('clip.remove')}…`, danger: true, disabled: clip?.active ? false : t('clip.needBox'), action: () => cleanPoints?.('remove') },
-      { label: t('poly.title'), master: true, checked: () => !!polyClean?.on, action: () => polyClean?.toggle() },
+      { label: t('poly.title'), master: true, checked: () => !!polyClean?.on, action: () => { lasso?.stop(); polyClean?.toggle(); } },
       { label: `${t('pending.apply')}…`, master: true, disabled: pending?.count ? false : t('pending.none'), action: () => pending?.apply() },
       { separator: true, label: '' },
       { label: `${t('area.screen')}…`, master: true, action: () => (location.href = `/project/${project.id}/areas`) },
@@ -608,6 +608,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       } : {}),
       onSelection: (ids) => propsPanel.show(ids),
       onToolChange: (name) => {
+        if (name) lasso?.stop(); // a drawing tool takes the clicks: no area lasso at the same time
         toolPanel.setTool(name);
         for (const b of toolbar.querySelectorAll<HTMLElement>('[data-tool]')) b.classList.toggle('active', b.dataset.tool === name);
         // Tool settings hold the point code and, for lines and polylines, "points at vertices".
@@ -629,8 +630,11 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   if (area) {
     // An area view: the scans touching the area, everything outside its outline hidden (and never picked).
     view?.setAreaFilter(area.polygon);
-    const n = await scans.load({ fit: false });
+    scans.setOnly((s) => scanTouchesArea(s, area.polygon));
     const box = areaExtent(area.polygon, area.minZ, area.maxZ);
+    // Reset view (Ctrl+R) frames the area, not the whole scans around it.
+    view?.setHome(box.min, box.max);
+    const n = await scans.load({ fit: false });
     view?.fitExtent(box.min, box.max);
     if (!n) toast(t('area.noScans'), 'info', 7000);
   } else {

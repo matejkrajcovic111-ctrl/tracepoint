@@ -101,7 +101,7 @@ export class PointView {
   private skyShown: string | null = null;
   private skyTexture: CanvasTexture | null = null;
   private densifier = new Densifier();
-  /** Scans a master chose to show densified (area clouds, negative ids, follow when there are any). */
+  /** Scans a master chose to show densified. */
   private denseScans = new Set<number>();
   private lockListeners = new Set<(on: boolean) => void>();
   /** A camera flight in progress (double-click); any mouse input stops it. */
@@ -126,8 +126,10 @@ export class PointView {
   /** Pending deletions per scan (hidden on the GPU, skipped by picking) and each cloud's data texture. */
   private deletions = new Map<number, Deletion[]>();
   private deletionTextures = new Map<number, DataTexture>();
-  /** The open work area: everything outside its plan polygon is hidden in every scan (null: whole project). */
-  private areaFilter: Deletion | null = null;
+  /** The open work area's plan polygon: everything outside it is hidden in every scan (null: whole project). */
+  private areaPolygon: [number, number][] | null = null;
+  /** In an area view, Reset view frames the area instead of every loaded scan. */
+  private home: { min: V3; max: V3 } | null = null;
   /** The selection being drawn for cleaning (red), shared by every cloud. */
   private selection: { tex: DataTexture; rows: number } | null = null;
   /** Called first on mouse events; return true to take the event (e.g. the clip box tool). */
@@ -282,7 +284,7 @@ export class PointView {
     this.gpuBacklog = clouds.length > 0 && this.potree.updatePointClouds(clouds, this.camera, this.renderer).exceededMaxLoadsToGPU;
     this.densifier.tick(this.denseScans.size ? clouds.filter((c) => {
       const id = (c.userData as { scanId?: number }).scanId ?? 0;
-      return id < 0 || this.denseScans.has(id);
+      return this.denseScans.has(id);
     }) : []);
     this.pointRenderer.render({ renderer: this.renderer, scene: this.scene, camera: this.camera, pointClouds: clouds });
     if (this.cut.children.length) {
@@ -443,6 +445,7 @@ export class PointView {
 
   /** Frame all visible scans by their real extent (the octree's own box is a much larger cube). */
   fitAll() {
+    if (this.home) { this.fitExtent(this.home.min, this.home.max); return; }
     const ids = [...this.clouds.entries()].filter(([, pc]) => pc.visible).map(([id]) => id);
     this.fitBox(ids.length ? ids : [...this.clouds.keys()]);
   }
@@ -580,7 +583,7 @@ export class PointView {
   /** Start loading the ground surfaces of the scans that need one (only while height above ground is shown). */
   private loadGrounds() {
     for (const id of this.clouds.keys()) {
-      if (id <= 0 || this.grounds.has(id)) continue; // work-area clouds (negative ids) have none of their own
+      if (this.grounds.has(id)) continue;
       this.grounds.set(id, { state: 'building', timer: 0 });
       void this.fetchGround(id);
     }
@@ -735,14 +738,18 @@ export class PointView {
   /** A work area's plan polygon (real coordinates): everything outside it is hidden and never picked; null: none. */
   setAreaFilter(polygon: [number, number][] | null) {
     this.invalidate();
-    this.areaFilter = polygon ? planKeep(polygon, this.origin ?? [0, 0, 0]) : null;
+    this.areaPolygon = polygon;
     for (const [scanId, pco] of this.clouds) this.applyDeletions(scanId, pco);
   }
+
+  /** What Reset view frames (null: every loaded scan). */
+  setHome(min: V3 | null, max?: V3) { this.home = min && max ? { min, max } : null; }
 
   /** What hides points of a scan: its pending deletions and the work area. */
   private deletionsOf(scanId: number): Deletion[] {
     const list = this.deletions.get(scanId) ?? [];
-    return this.areaFilter ? [...list, this.areaFilter] : list;
+    // Encoded against the current origin, which the first scan sets when the project had none yet.
+    return this.areaPolygon ? [...list, planKeep(this.areaPolygon, this.origin ?? [0, 0, 0])] : list;
   }
 
   /** Polygons drawn for cleaning, not deleted yet: their points show red (null: none). */

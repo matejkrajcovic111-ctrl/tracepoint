@@ -602,7 +602,7 @@ export function converterFailure(code, signal) {
  */
 export function converterMessage(ev, projectId) {
   const { type, ...rest } = ev;
-  if (ev.areaId != null) return { ...rest, projectId, type: type === 'area-log' ? 'area-log' : 'area-changed' };
+  if (ev.areaId != null) return { ...rest, projectId, type: 'area-changed' };
   if (type === 'status') return { ...rest, projectId, type: 'scan-status' };
   if (type === 'clean-failed') return { ...rest, projectId, type: 'scan-clean-failed' };
   return { ...rest, projectId, type: 'scan-log' };

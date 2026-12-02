@@ -42,8 +42,8 @@ describe('work areas', () => {
     const r = await t.master.post(`/api/projects/${pid()}/areas`, { name: 'North', polygon: rect(5, 15), color: '#3b82f6', workerId: ids().jano });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     north = r.data.id;
-    assert.equal(r.data.status, 'ready');
     assert.equal(r.data.workerName, 'Jano');
+    assert.equal(inst.db.prepare('SELECT status FROM areas WHERE id = ?').get(north).status, 'ready'); // stored so too
     assert.equal(r.data.url, undefined);
     assert.deepEqual([r.data.minZ, r.data.maxZ], [255, 255]); // the heights of the scans it touches
     await new Promise((res) => setTimeout(res, 100));
@@ -65,7 +65,6 @@ describe('work areas', () => {
     const r = await t.master.post(`/api/projects/${pid()}/areas`, { name: 'South', polygon: rect(15, 25), color: '#22c55e', workerId: ids().eva });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     south = r.data.id;
-    assert.equal(r.data.status, 'ready');
   });
 
   it('workers see only their own areas and the scans touching them; they cannot make areas', async () => {

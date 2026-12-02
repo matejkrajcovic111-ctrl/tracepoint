@@ -49,10 +49,17 @@ export class ScansPanel {
 
   private notifyDetails() { for (const fn of this.detailListeners) fn(); }
 
+  /** In an area view only the scans reaching the area (a master's list holds every scan of the project). */
+  private only: (s: Scan) => boolean = () => true;
+  setOnly(fn: (s: Scan) => boolean) { this.only = fn; }
+  /** Each list read gets a number; an older answer arriving after a newer one is dropped. */
+  private listSeq = 0;
+
   /** Load the scans (a worker: those touching their areas) into the view; fit: frame them all. Returns how many are
    *  ready. */
   async load({ fit = true } = {}): Promise<number> {
-    this.scans = await api.scans(this.project.id);
+    this.listSeq++;
+    this.scans = (await api.scans(this.project.id)).filter(this.only);
     this.render();
     void this.loadPhotoCounts();
     const view = this.view();
@@ -68,7 +75,9 @@ export class ScansPanel {
    *  view, which hears of its scans only as "area changed"). */
   async sync() {
     let list: Scan[];
-    try { list = await api.scans(this.project.id); } catch { return; }
+    const seq = ++this.listSeq;
+    try { list = (await api.scans(this.project.id)).filter(this.only); } catch { return; }
+    if (seq !== this.listSeq) return;
     const ids = new Set(list.map((s) => s.id));
     for (const s of this.scans) if (!ids.has(s.id)) this.view()?.removeScan(s.id);
     const before = new Map(this.scans.map((s) => [s.id, s]));
@@ -94,6 +103,7 @@ export class ScansPanel {
   async refreshScan(id: number) {
     try {
       const s = await api.scan(id);
+      if (!this.only(s)) return;
       const i = this.scans.findIndex((x) => x.id === id);
       const before = i >= 0 ? this.scans[i] : undefined;
       if (i >= 0) this.scans[i] = s; else this.scans.push(s);

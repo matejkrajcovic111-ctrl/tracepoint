@@ -8,6 +8,7 @@ import { rayPlane } from '../cad/locks';
 import { h, toast } from '../dom';
 import { t } from '../i18n';
 import type { PointView } from '../viewer/pointview';
+import { DrapeCache } from './drape';
 import { snapToAreas, type AreaSnap, type Outline, type P2 } from './snap';
 
 type V3 = [number, number, number];
@@ -33,21 +34,16 @@ export function areaLasso(view: PointView, areas: () => Area[], done: (corners: 
   const local = (e: MouseEvent) => { const r = view.element.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
   // ---- the other areas' outlines, draped on the cloud ------------------------------------------
-  /** Each area's corners at the height of the cloud under them (else the area's lowest scan point). */
+  /** Each corner's ground height, picked once and kept (drape.ts); a few more each round while the mouse rests. */
+  const cache = new DrapeCache();
   let drapes: { plan: P2[]; z: number[] }[] = [];
-  let drapedAt = -1;
-  function drape() {
-    drapedAt = view.screenStamp();
-    const toScreen = view.screenProjector();
-    drapes = areas().map((a) => {
-      const z = a.polygon.map(([x, y]) => {
-        const fallback = a.minZ ?? 0;
-        const s = toScreen([x, y, fallback]);
-        const hit = s ? view.pickAt(s.x, s.y)?.position : null;
-        return hit && Math.hypot(hit[0] - x, hit[1] - y) <= 0.5 ? hit[2] : fallback;
-      });
-      return { plan: a.polygon, z };
-    });
+  let lastDrape = 0;
+  function drape(force = false) {
+    const now = performance.now();
+    if (!force && now - lastDrape < 200) return;
+    lastDrape = now;
+    cache.update(areas(), view.screenProjector(), (x, y) => (view.pickAt(x, y)?.position as V3 | undefined) ?? null);
+    drapes = areas().map((a) => ({ plan: a.polygon, z: cache.heights(a) }));
   }
   const outlines = (): Outline[] => {
     const toScreen = view.screenProjector();
@@ -121,7 +117,7 @@ export function areaLasso(view: PointView, areas: () => Area[], done: (corners: 
     on = true;
     draft = [];
     snap = null;
-    drape();
+    drape(true);
     update();
   }
   function stop() {
@@ -158,8 +154,8 @@ export function areaLasso(view: PointView, areas: () => Area[], done: (corners: 
   view.element.addEventListener('mousemove', (e) => {
     if (!on) return;
     cursor = local(e);
-    // The outlines are draped again once the view has moved and settled (not while it is being dragged).
-    if (e.buttons === 0 && view.screenStamp() !== drapedAt) drape();
+    // More corners are draped while the mouse rests (never while the view is dragged).
+    if (e.buttons === 0) drape();
     snap = e.buttons === 0 ? findSnap(cursor) : null;
     render();
   });

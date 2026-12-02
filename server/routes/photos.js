@@ -1,6 +1,6 @@
 // Scan photos (Lixel Studio's perspective/ folder): the master uploads the index (cameras.txt, images.txt,
 // map_config.json), then the photos in batches. Masters list and look at them all; a worker only those taken inside
-// their own work areas (the photos show the surroundings, which the worker's cut cloud leaves out).
+// their own work areas (the photos show the surroundings, which the area view hides).
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';

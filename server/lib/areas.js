@@ -43,7 +43,7 @@ export function insidePolygon(poly, x, y) {
   return inside || boundaryDist(poly, [x, y]) <= 1e-6;
 }
 
-/** A fast inside-or-on-the-border test for many points (the area cloud build). */
+/** A fast inside-or-on-the-border test for many points (a work area's point export). */
 export function insideTester(poly) {
   const { min, max } = polygonBox(poly);
   const es = edges(poly);
