@@ -31,6 +31,7 @@ NODE_VERSION=v24.22.3
 NODE_SHA256=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
 PC_VERSION=2.1.2
 LAZ_PY_VERSION=2.7.0+0.8.2 # laspy+lazrs, for the LAZ export
+SCIPY_VERSION=1.18.1 # nearest neighbours for the point normals (shading)
 PC_URL=https://github.com/potree/PotreeConverter/releases/download/${PC_VERSION}/PotreeConverter_${PC_VERSION}_x64_linux.zip
 PC_SHA256=f4040fc9fb30a42a60a7c86b6ee86706e8ad05100e1ae117b8fa13c717855c97
 
@@ -203,6 +204,13 @@ if [ "$(cat "$py_dir/.version" 2>/dev/null)" != "$LAZ_PY_VERSION" ]; then
   python3 -m venv "$py_dir"
   "$py_dir/bin/pip" install -q --disable-pip-version-check "laspy==${LAZ_PY_VERSION%%+*}" "lazrs==${LAZ_PY_VERSION##*+}" || die "installing laspy and lazrs failed"
   echo "$LAZ_PY_VERSION" > "$py_dir/.version"
+  chown -R root:root "$py_dir"
+fi
+# scipy for the point normals (tools/normals.py), added to the same Python.
+if [ "$(cat "$py_dir/.scipy-version" 2>/dev/null)" != "$SCIPY_VERSION" ]; then
+  say "Installing scipy $SCIPY_VERSION (point normals)"
+  "$py_dir/bin/pip" install -q --disable-pip-version-check "scipy==$SCIPY_VERSION" || die "installing scipy failed"
+  echo "$SCIPY_VERSION" > "$py_dir/.scipy-version"
   chown -R root:root "$py_dir"
 fi
 
