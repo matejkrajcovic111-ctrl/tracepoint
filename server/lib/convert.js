@@ -14,6 +14,8 @@ import { classifyGroundToLas } from './ground.js';
 import { classifyAiToLas } from './aiclassify.js';
 import { noiseSweep } from './noisepreview.js';
 import { moveToTrash } from './trash.js';
+import { filesArePositiveJtsk, flipPhotoIndexes, flipPositiveProjects } from './flipjtsk.js';
+import { flipExtent, isPositiveJtsk } from '../../shared/jtsk.js';
 
 /** Where a project's noise previews are kept: <project>/noise-preview/<scanId>.json and <scanId>-<level>.bin. */
 export function previewDir(cfg, projectId) {
@@ -187,8 +189,10 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     await fsp.mkdir(out, { recursive: true });
     setStatus(scanId, 'converting');
     const normalsDir = path.join(cfg.uploadsDir, randomUUID());
+    const turnDir = path.join(cfg.uploadsDir, randomUUID());
     try {
-      const inputs = await withNormals(scanId, files, normalsDir);
+      const parts = filesArePositiveJtsk(files) ? await turned(scanId, files, turnDir) : files;
+      const inputs = await withNormals(scanId, parts, normalsDir);
       await run({ cfg, files: inputs, out, onLine: (l) => log(scanId, l) });
       const meta = JSON.parse(await fsp.readFile(path.join(out, 'metadata.json'), 'utf8'));
       const info = readOctreeInfo(meta);
@@ -210,8 +214,90 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
       setStatus(scanId, 'failed', { error: err.message });
     } finally {
       await fsp.rm(normalsDir, { recursive: true, force: true }).catch(() => {});
+      await fsp.rm(turnDir, { recursive: true, force: true }).catch(() => {});
     }
   }
+
+  /**
+   * Uploaded files in positive S-JTSK (shared/jtsk.js): converted once as they are, then read back turned (x, y
+   * negated, losslessly) into LAS parts in dir, which are converted for real. LAZ needs no decompressor of our own.
+   */
+  async function turned(scanId, files, dir) {
+    log(scanId, 'Coordinates: positive S-JTSK, turning them negative (every project keeps them negative)');
+    const octree = path.join(dir, 'octree');
+    await fsp.mkdir(octree, { recursive: true });
+    await run({ cfg, files, out: octree, onLine: (l) => log(scanId, l) });
+    const r = await filterParts({ dir: octree, out: path.join(dir, 'turned.las'), spec: { flipXY: true }, onProgress: tenths(scanId, 'EXPORT') });
+    await fsp.rm(octree, { recursive: true, force: true });
+    if (!r.files.length) throw new Error('The scan has no points.');
+    return r.files;
+  }
+
+  /**
+   * A ready scan whose octree is still positive S-JTSK (from before uploads were turned) is turned: its octree to
+   * LAS parts turned, normals, a new octree beside the old one, swapped in when it matches. The scan shows as
+   * converting meanwhile (its project's drawing is already turned, flipPositiveProjects).
+   */
+  async function flipScan(job) {
+    const s = liveScan(job.id);
+    if (!s || s.status !== 'ready') return;
+    const dir = scanDir(cfg, s.project_id, job.id);
+    let oldMeta;
+    try { oldMeta = JSON.parse(await fsp.readFile(path.join(dir, 'metadata.json'), 'utf8')); } catch { return; }
+    const before = readOctreeInfo(oldMeta);
+    if (!isPositiveJtsk(before.min, before.max)) return;
+    const say = (l) => log(job.id, l);
+    const need = NORMALS_BYTES_PER_POINT * (Number(oldMeta.points) || 0) + NORMALS_MARGIN;
+    if ((await freeBytes(cfg.uploadsDir)) < need) {
+      say(`Coordinates: not enough free disk space to turn this scan negative (need ${(need / 1e9).toFixed(1)} GB).`);
+      return;
+    }
+    setStatus(job.id, 'converting');
+    say('Coordinates: turning this scan from positive S-JTSK to negative (every project keeps them negative)');
+    const tmp = path.join(cfg.uploadsDir, randomUUID());
+    const out = `${dir}.new`;
+    try {
+      await fsp.mkdir(tmp, { recursive: true });
+      const r = await filterParts({ dir, out: path.join(tmp, 'turned.las'), spec: { flipXY: true }, onProgress: tenths(job.id, 'EXPORT') });
+      const inputs = await withNormals(job.id, r.files, path.join(tmp, 'withnormals'));
+      if (inputs !== r.files) for (const f of r.files) await fsp.rm(f, { force: true });
+      await fsp.rm(out, { recursive: true, force: true });
+      await fsp.mkdir(out, { recursive: true });
+      await run({ cfg, files: inputs, out, onLine: (l) => log(job.id, l) });
+      const info = readOctreeInfo(JSON.parse(await fsp.readFile(path.join(out, 'metadata.json'), 'utf8')));
+      const want = flipExtent(before.min, before.max);
+      const tol = Math.max(...(oldMeta.scale || [0.001]));
+      const same = info.points === r.kept &&
+        [0, 1, 2].every((k) => Math.abs(info.min[k] - want.min[k]) <= tol && Math.abs(info.max[k] - want.max[k]) <= tol);
+      if (!same) throw new Error('the turned scan does not match; the old one is kept.');
+      if (!liveScan(job.id)) { await fsp.rm(out, { recursive: true, force: true }); return; }
+      await fsp.rename(dir, `${dir}.old`);
+      await fsp.rename(out, dir);
+      await fsp.rm(`${dir}.old`, { recursive: true, force: true });
+      // A new conversion time (to the millisecond) gives the octree a new address, so browsers do not show the old one.
+      db.prepare(`UPDATE scans SET point_count = ?, min_x = ?, min_y = ?, min_z = ?, max_x = ?, max_y = ?, max_z = ?,
+          converted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`).run(info.points, ...info.min, ...info.max, job.id);
+      say('Coordinates: turned negative');
+    } catch (err) {
+      say(`Coordinates: ${err.message}`);
+      await fsp.rm(out, { recursive: true, force: true }).catch(() => {});
+    } finally {
+      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
+      if (liveScan(job.id)) setStatus(job.id, 'ready');
+    }
+  }
+
+  /** Queue a 'flip' for every live scan whose octree is positive S-JTSK (the job checks again when it runs). */
+  function queueFlips() {
+    const rows = db.prepare(`SELECT s.id, s.project_id FROM scans s JOIN projects p ON p.id = s.project_id
+        WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY s.id`).all();
+    for (const r of rows) {
+      let info;
+      try { info = readOctreeInfo(JSON.parse(fs.readFileSync(path.join(scanDir(cfg, r.project_id, r.id), 'metadata.json'), 'utf8'))); } catch { continue; }
+      if (isPositiveJtsk(info.min, info.max) && !queue.some((j) => j.type === 'flip' && j.id === r.id)) queue.push({ type: 'flip', id: r.id, scanId: r.id });
+    }
+  }
+  const flipPositive = () => { queueFlips(); return pump(); };
 
   /**
    * The files to convert: the parts with normals added (in dir), or the parts as they are when normals cannot be
@@ -523,7 +609,7 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
         const i = queue.findIndex((j) => j.type !== 'reencode' && j.type !== 'normals');
         const job = queue.splice(i >= 0 ? i : 0, 1)[0];
         current = job;
-        await (job.type === 'clean' ? clean(job) : job.type === 'reencode' ? reencode(job) : job.type === 'normals' ? normalsFor(job) : job.type === 'preview' ? preview(job) : convert(job.scanId));
+        await (job.type === 'clean' ? clean(job) : job.type === 'reencode' ? reencode(job) : job.type === 'normals' ? normalsFor(job) : job.type === 'preview' ? preview(job) : job.type === 'flip' ? flipScan(job) : convert(job.scanId));
         if (job.type === 'convert') autoClean(job.scanId);
       }
     } finally {
@@ -652,6 +738,7 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     denoiseState,
     classifyState,
     normalsState,
+    flipPositive,
     /** Classify scans (method: 'ground'); each is rebuilt, the version before goes to the bin. */
     /**
      * Stop the project's classification: the waiting scans are dropped; the scan in progress finishes, so its work is
@@ -696,11 +783,16 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
      */
     resume() {
       repairReencodes();
+      // Projects from before positive S-JTSK was turned: their drawing and photos now, their octrees as 'flip' jobs.
+      const turnedProjects = flipPositiveProjects(db);
+      if (turnedProjects.length) console.log(`Coordinates: project(s) ${turnedProjects.join(', ')} turned from positive S-JTSK to negative`);
+      const photos = flipPhotoIndexes(cfg.projectsDir).catch((e) => console.error(`Coordinates: photo indexes: ${e.message}`));
       removeLeftovers();
       removeAreaClouds(cfg);
       const rows = db.prepare(`SELECT s.id FROM scans s JOIN projects p ON p.id = s.project_id
           WHERE s.status IN ('queued', 'converting') AND s.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY s.id`).all();
       for (const r of rows) queue.push({ type: 'convert', scanId: r.id });
+      queueFlips();
       // Octrees from before Brotli: re-encoded once, in the background, after everything else.
       const ready = db.prepare(`SELECT s.id, s.project_id FROM scans s JOIN projects p ON p.id = s.project_id
           WHERE s.status = 'ready' AND s.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY s.id`).all()
@@ -712,7 +804,7 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
         if (ok && cfg.normalsBackfill !== false) for (const r of ready) queue.push({ type: 'normals', kind: r.kind, id: r.id });
         return pump();
       });
-      return Promise.all([first, later]);
+      return Promise.all([first, later, photos]);
     },
     log: (scanId) => logs.get(scanId) || [],
     get busy() { return busy; },

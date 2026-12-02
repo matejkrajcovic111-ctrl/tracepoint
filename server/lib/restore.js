@@ -45,8 +45,11 @@ async function ensureProjectBack(db, cfg, projectId, withProject, restored) {
  * Restore one item. Returns the ids of the trash items that went back (a scan may bring its project along).
  * `converter.isQueued(scanId)` keeps a restore away from a scan that is waiting for or in a conversion.
  */
-export function restoreItem(db, cfg, converter, id, opts = {}) {
-  return binLocked(db, () => restoreNow(db, cfg, converter, id, opts));
+export async function restoreItem(db, cfg, converter, id, opts = {}) {
+  const restored = await binLocked(db, () => restoreNow(db, cfg, converter, id, opts));
+  // An octree from before positive S-JTSK was turned (flipjtsk.js) is turned now that it is back.
+  void converter.flipPositive?.();
+  return restored;
 }
 
 async function restoreNow(db, cfg, converter, id, { withProject = false }) {

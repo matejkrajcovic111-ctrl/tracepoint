@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import multer from 'multer';
+import { flipPhotoIndex } from '../lib/flipjtsk.js';
 import { jpegWidth, parseFisheyeIndex, parsePhotoIndex, photoFileName, photosDir, storedName } from '../lib/photos.js';
 import { insidePolygon } from '../lib/areas.js';
 import { fail, needMaster, wrap } from '../lib/http.js';
@@ -109,6 +110,8 @@ export function photosRouter({ cfg, db, access }) {
         try {
           index = req.files?.traj ? parseFisheyeIndex(part('traj')) : parsePhotoIndex(part('cameras'), part('images'), part('map_config'));
         } catch (e) { fail(400, e.message); }
+        // Photos placed in positive S-JTSK: turned like the scans (every project keeps them negative).
+        index = flipPhotoIndex(index) ?? index;
         const dir = photosDir(cfg, row.project_id, row.id);
         await fsp.mkdir(dir, { recursive: true });
         const tmp = path.join(dir, `${INDEX}.${crypto.randomUUID()}.tmp`);

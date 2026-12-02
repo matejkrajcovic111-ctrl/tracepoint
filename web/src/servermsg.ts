@@ -101,6 +101,8 @@ const SK: [string, string][] = [
   ['PotreeConverter was stopped ({}). Press Retry to convert again.', 'PotreeConverter bol zastavený ({}). Stlačte Znova na novú konverziu.'],
   ['PotreeConverter stopped with exit code {}. See the conversion log for details.', 'PotreeConverter skončil s kódom {}. Podrobnosti sú v zázname konverzie.'],
   ['Octree encoding {} is not supported.', 'Kódovanie octree {} nie je podporované.'],
+  ['The scan has no points.', 'Sken nemá žiadne body.'],
+  ['Coordinates: not enough free disk space to turn this scan negative (need {} GB).', 'Súradnice: na disku nie je dosť miesta na prevod skenu na záporné súradnice (treba {} GB).'],
   ['Not enough free disk space to re-encode (need {} GB).', 'Na disku nie je dosť miesta na prekódovanie (treba {} GB).'],
   ['Normals: not enough free disk space (need {} GB); the scan is left as it is.', 'Normály: na disku nie je dosť miesta (treba {} GB); sken zostáva tak, ako je.'],
   ['The re-encoded cloud does not match; the old one is kept.', 'Prekódované mračno nesedí s pôvodným; pôvodné zostáva.'],

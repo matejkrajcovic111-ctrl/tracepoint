@@ -6,6 +6,8 @@
 // on that. So the folder to choose is images/ itself, and img_traj.csv comes in a second step. A scan's whole result
 // folder still works (img_traj.csv is then found in it); a folder with several scans does not: nothing in the
 // paths would say which scan the photos are of.
+import { isPositiveJtsk } from '../../shared/jtsk.js';
+
 interface Picked { name: string; webkitRelativePath: string; size: number }
 
 export interface PhotoSet<F extends Picked = File> {
@@ -50,6 +52,15 @@ export function photosInFolder<F extends Picked>(files: F[]): { photos: Map<stri
 
 /** The photos img_traj.csv lists (timestamp, camera_k/file.jpg, x y z, quaternion), named as they are uploaded. */
 export function readTraj(text: string): TrajPhoto[] {
+  const out = readTrajAsWritten(text);
+  // Positive S-JTSK is turned negative, as the server keeps scans and photos (shared/jtsk.js).
+  if (!out.length) return out;
+  const xs = out.map((p) => p.x), ys = out.map((p) => p.y);
+  if (!isPositiveJtsk([Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)])) return out;
+  return out.map((p) => ({ ...p, x: -p.x, y: -p.y }));
+}
+
+function readTrajAsWritten(text: string): TrajPhoto[] {
   const out: TrajPhoto[] = [];
   for (const line of text.split(/\r?\n/)) {
     const t = line.trim().split(/\s+/);
@@ -87,7 +98,9 @@ export function lasExtent(header: ArrayBuffer): Extent | null {
   const v = new DataView(header);
   if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'LASF') return null;
   const d = (o: number) => v.getFloat64(o, true);
-  return { min: [d(187), d(203), d(219)], max: [d(179), d(195), d(211)] };
+  const e = { min: [d(187), d(203), d(219)], max: [d(179), d(195), d(211)] };
+  // Positive S-JTSK: the extent the scan will have on the server, where it is turned negative (shared/jtsk.js).
+  return isPositiveJtsk(e.min, e.max) ? { min: [-e.max[0], -e.max[1], e.min[2]], max: [-e.min[0], -e.min[1], e.max[2]] } : e;
 }
 
 /** Consecutive groups of at most maxCount items and about maxBytes (an item larger than that goes alone). */

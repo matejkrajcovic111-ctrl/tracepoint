@@ -39,7 +39,7 @@ if (spec.count) {
   }, progress, null, choose, decompress);
   parentPort.postMessage({ type: 'done', result: { file: out, kept: 0, total, corrupt: 0 } });
 } else {
-  const writer = await LasWriter.create(out, meta);
+  const writer = await LasWriter.create(out, meta, { flipXY: spec.flipXY === true });
   let total = 0, corrupt = 0;
   try {
     await forEachNode(dir, meta, async (buf, n) => {

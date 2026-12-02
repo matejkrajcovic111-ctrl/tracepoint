@@ -14,8 +14,10 @@ export function lasFormatFor(metadata) {
 
 /** Copies octree point records into LAS records. Create, write(records…), then close(). */
 export class LasWriter {
-  static async create(file, metadata) {
+  /** flipXY: x and y written negated (positive S-JTSK turned, shared/jtsk.js); lossless, the offset turns too. */
+  static async create(file, metadata, { flipXY = false } = {}) {
     const w = new LasWriter(metadata);
+    w.flipXY = flipXY;
     w.fh = await fsp.open(file, 'w');
     await w.fh.write(Buffer.alloc(HEADER), 0, HEADER, 0); // header written for real on close()
     return w;
@@ -50,6 +52,7 @@ export class LasWriter {
     const pos = at('position'), inten = at('intensity'), rn = at('return number'), nr = at('number of returns');
     const cls = at('classification'), sar = at('scan angle rank'), ud = at('user data'), psid = at('point source id');
     const gps = at('gps-time'), rgb = at('rgb');
+    const flip = this.flipXY === true;
     let n = 0;
     for (let i = 0; i < numPoints; i++) {
       if (!keep(i)) continue;
@@ -57,6 +60,7 @@ export class LasWriter {
       for (let k = 0; k < 3; k++) {
         let v = src.readInt32LE(s + pos + 4 * k);
         if (conv) v = Math.round(v * conv[k][0] + conv[k][1]);
+        if (flip && k < 2) v = -v;
         out.writeInt32LE(v, d + 4 * k);
         if (v < this.min[k]) this.min[k] = v;
         if (v > this.max[k]) this.max[k] = v;
@@ -100,7 +104,8 @@ export class LasWriter {
     h.writeUInt16LE(this.recordLength, 105);
     h.writeUInt32LE(this.count, 107);
     this.byReturn.forEach((c, i) => h.writeUInt32LE(c, 111 + 4 * i));
-    const { scale, offset } = this.meta;
+    const { scale } = this.meta;
+    const offset = this.meta.offset.map((o, k) => (this.flipXY && k < 2 ? -o : o));
     for (let k = 0; k < 3; k++) {
       h.writeDoubleLE(scale[k], 131 + 8 * k);
       h.writeDoubleLE(offset[k], 155 + 8 * k);

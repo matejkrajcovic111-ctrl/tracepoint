@@ -92,12 +92,26 @@ describe('checkPhotos', () => {
   });
 });
 
+describe('readTraj in positive S-JTSK', () => {
+  it('turns the places negative, as the server keeps scans and photos', () => {
+    const rows = readTraj(['1.5 camera_0/1.5.jpg 474100.5 1180900.25 264 0 0 0 1', '2.5 camera_1/2.5.jpg 474101 1180901 264 0 0 0 1'].join('\n'));
+    assert.deepEqual(rows, [{ name: 'camera_0__1.5.jpg', x: -474100.5, y: -1180900.25 }, { name: 'camera_1__2.5.jpg', x: -474101, y: -1180901 }]);
+  });
+});
+
 describe('lasExtent', () => {
   it('reads a LAS or LAZ file\'s extent from its header', () => {
     const b = new DataView(new ArrayBuffer(227));
     'LASF'.split('').forEach((c, i) => b.setUint8(i, c.charCodeAt(0)));
     [[179, 10.5], [187, 1.5], [195, 20.5], [203, 2.5], [211, 30.5], [219, 3.5]].forEach(([o, v]) => b.setFloat64(o, v, true));
     assert.deepEqual(lasExtent(b.buffer), { min: [1.5, 2.5, 3.5], max: [10.5, 20.5, 30.5] });
+  });
+
+  it('gives positive S-JTSK as the server will keep it: negative', () => {
+    const b = new DataView(new ArrayBuffer(227));
+    'LASF'.split('').forEach((c, i) => b.setUint8(i, c.charCodeAt(0)));
+    [[179, 474323], [187, 474042], [195, 1181100], [203, 1180820], [211, 280], [219, 250]].forEach(([o, v]) => b.setFloat64(o, v, true));
+    assert.deepEqual(lasExtent(b.buffer), { min: [-474323, -1181100, 250], max: [-474042, -1180820, 280] });
   });
 
   it('knows nothing of another file', () => {
