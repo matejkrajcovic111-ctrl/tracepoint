@@ -85,14 +85,3 @@ describe('vertex snap', () => {
     assert.equal(snapToVertices({ x: 100, y: 112 }, cands, 8), null);
   });
 });
-
-describe('area tool', () => {
-  it('collects corners like a polyline; Enter closes it (at least 3 corners)', () => {
-    const t = new DrawTool('area');
-    t.click([0, 0, 1]); t.click([10, 0, 1]);
-    assert.deepEqual(t.finish(), []); // fewer than 3 corners: they stay, go on clicking
-    t.click([10, 10, 1]);
-    assert.deepEqual(t.preview([0, 10, 1]).lines.at(-1), [[0, 10, 1], [0, 0, 1]]);
-    assert.deepEqual(t.finish(), [{ type: 'polyline', geometry: { v: [[0, 0, 1], [10, 0, 1], [10, 10, 1]], closed: true } }]);
-  });
-});

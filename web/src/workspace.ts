@@ -18,7 +18,8 @@ import { createDockview, type DockviewApi, type IContentRenderer } from 'dockvie
 import { api, setAreaContext, type Area, type Entity, type Layer, type Project, type User, type V3 } from './api';
 import { AreaBlocks } from './areas/blocks';
 import { openAreaDialog } from './areas/dialog';
-import { areaExtent, showsInArea } from './areas/geom';
+import { areaExtent, showsInArea, type P2 } from './areas/geom';
+import { areaLasso } from './areas/lasso';
 import { CadController, TOOL_KEYS } from './cad/controller';
 import { COMMAND_ALIAS, COMMANDS, commandLabel } from './cad/commands';
 import { CadRenderer } from './cad/render';
@@ -181,6 +182,12 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   /** Polygon cleaning (masters): polygons over the 3D view, then Delete selected / Delete other. */
   let polyClean: ReturnType<typeof polygonCleaner> | null = null;
   let polyBtn: HTMLElement | null = null;
+  /** Drawing a work area (masters): corners over the 3D view. */
+  let lasso: ReturnType<typeof areaLasso> | null = null;
+  let areaBtn: HTMLElement | null = null;
+  const drawArea = () => (controller ? controller.startArea() : toast(t('cad.noView'), 'error'));
+  const areaSaved = (a: Area) => { areas = [...areas, a]; blocks?.set(shownAreas()); areasPanel.set(areas); };
+  const newArea = (corners: P2[]) => void openAreaDialog(project.id, corners, areas, areaSaved);
   /** Pending deletions (instant cleaning): hidden for everyone, Apply / Undo for masters. */
   let pending: ReturnType<typeof deletionsController> | null = null;
   let parcelLayer: ParcelLayer | null = null;
@@ -192,7 +199,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       const xs = a.polygon.map((p) => p[0]), ys = a.polygon.map((p) => p[1]);
       view?.fitExtent([Math.min(...xs), Math.min(...ys), a.minZ ?? 0], [Math.max(...xs), Math.max(...ys), a.maxZ ?? 0]);
     },
-    draw: () => draw('area'),
+    draw: () => drawArea(),
     deleted: () => void reloadAreas(),
   });
   areasPanel.set(areas);
@@ -266,7 +273,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       topLockBtn] },
     // Work areas: masters draw them (AREA) and can hide the coloured blocks.
     { id: 'project', name: t('toolbar.project'), buttons: [
-      isMaster ? (() => { const b = tool(AreaIcon, `${t('cad.tool.area')} (AREA)`, true, () => draw('area')); b.dataset.tool = 'area'; b.classList.add('master'); return b; })() : null,
+      isMaster ? (() => { const b = tool(AreaIcon, `${t('cad.tool.area')} (AREA)`, true, () => drawArea()); b.classList.add('master'); areaBtn = b; return b; })() : null,
       isMaster ? areaToggle : null] },
   ];
   const usedBars = bars.map((b) => ({ ...b, buttons: b.buttons.filter((x): x is HTMLElement => !!x) })).filter((b) => b.buttons.length);
@@ -364,7 +371,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     ] },
     { label: t('menu.draw'), items: () => [
       ...DRAW_TOOLS.map((d) => ({ label: t(TOOL_KEYS[d.name]), shortcut: d.alias, checked: () => controller?.active === d.name, action: () => draw(d.name) })),
-      ...(isMaster ? [{ separator: true, label: '' }, { label: t('cad.tool.area'), shortcut: 'AREA', master: true, checked: () => controller?.active === 'area', action: () => draw('area') }] : []),
+      ...(isMaster ? [{ separator: true, label: '' }, { label: t('cad.tool.area'), shortcut: 'AREA', master: true, checked: () => !!lasso?.on, action: () => drawArea() }] : []),
     ] },
     { label: t('menu.modify'), items: () => COMMANDS.flatMap((c) => [
       ...(['offset', 'break', 'addvertex'].includes(c) ? [{ separator: true, label: '' }] : []),
@@ -540,6 +547,9 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     if (isMaster) {
       polyClean = polygonCleaner(view, project, () => scans.scansById(), addDeletion);
       polyClean.onChange(() => polyBtn?.classList.toggle('active', !!polyClean?.on));
+      // Areas drawn in an area view would only snap to that one; the lasso always offers every other area.
+      lasso = areaLasso(view, () => areas, newArea);
+      lasso.onChange(() => areaBtn?.classList.toggle('active', !!lasso?.on));
     }
     viewportEl.append(clipUi.element, legend);
     // North arrow (bottom right): turns with the view.
@@ -593,15 +603,15 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       log: cmdLog, input: cmdInput, pointCode: () => toolPanel.pointCode, vertexPoints: () => toolPanel.vertexPoints, measureParts: () => cadSettings.measureParts, cursorSize: () => cadSettings.cursorSize, aids, userId: user.id,
       onPoint: (n) => toolPanel.pointSaved(n),
       ...(isMaster ? {
-        onArea: (corners: V3[]) => void openAreaDialog(project.id, corners.map((p) => [p[0], p[1]] as [number, number]), areas, (a) => { areas = [...areas, a]; blocks?.set(shownAreas()); areasPanel.set(areas); }),
-        areaOutlines: () => areas.map((a) => ({ type: 'polyline', geometry: { v: a.polygon.map((p) => [p[0], p[1], a.minZ ?? 0] as V3), closed: true } })),
+        onArea: (corners: V3[]) => newArea(corners.map((p) => [p[0], p[1]] as P2)),
+        drawArea: () => { polyClean?.off(); lasso?.start(); },
       } : {}),
       onSelection: (ids) => propsPanel.show(ids),
       onToolChange: (name) => {
         toolPanel.setTool(name);
         for (const b of toolbar.querySelectorAll<HTMLElement>('[data-tool]')) b.classList.toggle('active', b.dataset.tool === name);
         // Tool settings hold the point code and, for lines and polylines, "points at vertices".
-        if (name && name !== 'circle' && name !== 'area') showPanel('tool');
+        if (name && name !== 'circle') showPanel('tool');
       },
     });
     if (isMaster) {

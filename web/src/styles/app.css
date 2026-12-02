@@ -601,6 +601,9 @@ pre.log { margin: 0; padding: 8px; max-height: 200px; overflow: auto; font-size:
 /* Polygon cleaning: the polygon being drawn (screen) and the bar at the top of the 3D view. */
 .polyclean-draft { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
 .polyclean-draft polyline { fill: rgba(255, 59, 59, 0.12); stroke: #ff3b3b; stroke-width: 2; stroke-dasharray: 6 4; }
+/* A work area being drawn (areas/lasso.ts): closed back to the first corner. */
+.area-lasso-draft { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+.area-lasso-draft polygon { fill: rgba(59, 130, 246, 0.14); stroke: #3b82f6; stroke-width: 2; stroke-dasharray: 6 4; }
 .polyclean-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px;
   max-width: calc(100% - 120px); padding: 6px 10px; border-radius: var(--radius-sm); background: rgba(20, 22, 26, 0.88); border: 1px solid #ff3b3b;
   color: #e6e8eb; font-size: var(--fs-sm); }

@@ -29,10 +29,10 @@ import { COMMAND_ALIASES, commandLabel, makeCommand, type Command, type CommandN
 
 export const TOOL_KEYS: Record<ToolName, Key> = {
   point: 'cad.tool.point', line: 'cad.tool.line', polyline: 'cad.tool.polyline', circle: 'cad.tool.circle',
-  vertexpoints: 'cad.tool.vertexpoints', area: 'cad.tool.area',
+  vertexpoints: 'cad.tool.vertexpoints',
 };
 
-const ALIASES: Record<string, ToolName | 'undo' | 'redo'> = {
+const ALIASES: Record<string, ToolName | 'area' | 'undo' | 'redo'> = {
   PO: 'point', POINT: 'point', L: 'line', LINE: 'line', PL: 'polyline', PLINE: 'polyline', '3P': 'polyline', '3DPOLY': 'polyline',
   CI: 'circle', CIRCLE: 'circle', BV: 'vertexpoints', AREA: 'area', U: 'undo', UNDO: 'undo', REDO: 'redo',
 };
@@ -57,10 +57,10 @@ export interface CadUi {
   onToolChange: (name: ToolName | null) => void;
   /** The selection changed (Properties). */
   onSelection: (ids: number[]) => void;
-  /** A work area's corners are drawn (masters; without it, AREA is not offered). */
+  /** A closed polyline becomes a work area (masters; without it, AREA is not offered). */
   onArea?: (corners: V3[]) => void;
-  /** The outlines of the work areas (closed polylines) to snap to while drawing an area. */
-  areaOutlines?: () => { type: string; geometry: { v: V3[]; closed: boolean } }[];
+  /** AREA with nothing suitable selected: draw the area's corners over the view (the area lasso). */
+  drawArea?: () => void;
 }
 
 type SelectMode = 'replace' | 'add' | 'remove';
@@ -185,17 +185,23 @@ export class CadController {
   /** The selected objects' ids (export of the selection). */
   selectedIds(): number[] { return [...this.selected]; }
 
-  start(name: ToolName) {
-    if (name === 'area' && !this.ui.onArea) { this.say(t('area.mastersOnly')); return; }
-    // AREA with one closed polyline selected: its outline becomes the area.
-    if (name === 'area' && this.selected.size === 1) {
+  /** AREA: one selected closed polyline becomes the area; otherwise the area lasso starts (masters). */
+  startArea() {
+    if (!this.ui.onArea || !this.ui.drawArea) { this.say(t('area.mastersOnly')); return; }
+    if (this.selected.size === 1) {
       const e = this.model.entities.get([...this.selected][0]);
       if (e?.type === 'polyline' && e.geometry.closed && (e.geometry.v?.length ?? 0) >= 3) {
         this.clearSelection();
-        this.ui.onArea!(e.geometry.v!);
+        this.ui.onArea(e.geometry.v!);
         return;
       }
     }
+    if (this.cmd) this.endCommand(true);
+    if (this.tool) this.stop();
+    this.ui.drawArea();
+  }
+
+  start(name: ToolName) {
     if (this.cmd) this.endCommand(true);
     this.renderer.setMeasure(null);
     if (this.box) { this.box = null; this.boxEl.hidden = true; }
@@ -356,7 +362,6 @@ export class CadController {
       if (step) { void this.handle(step); return; }
     }
     if (cmd === 'C' && this.tool?.name === 'polyline') { this.commit(this.tool.close()); this.updatePreview(); return; }
-    if (cmd === 'C' && this.tool?.name === 'area') { this.commit(this.tool.finish()); this.updatePreview(); return; }
     const m = COMMAND_ALIASES[cmd];
     if (m === 'selectall') { this.selectAll(); return; }
     if (m === 'selectsimilar') { this.selectSimilar(); return; }
@@ -369,6 +374,7 @@ export class CadController {
     if (this.cmd && a !== 'undo' && a !== 'redo') this.endCommand(true);
     if (a === 'undo') void this.undo();
     else if (a === 'redo') void this.redo();
+    else if (a === 'area') this.startArea();
     else this.start(a);
   }
 
@@ -390,8 +396,8 @@ export class CadController {
     const a = this.ui.aids;
     const pending = (this.tool?.pending ?? []) as V3[];
     const from = this.grip ? this.grip.p : pending.at(-1) ?? this.cmd?.from() ?? null;
-    // Snaps lie within 10 px of the cursor: only the objects near it (the area tool also snaps to the area outlines).
-    const targets = this.tool?.name === 'area' ? [...this.model.visibleEntities(), ...(this.ui.areaOutlines?.() ?? [])] : this.nearCursor(px, 10);
+    // Snaps lie within 10 px of the cursor: only the objects near it.
+    const targets = this.nearCursor(px, 10);
     const snap = a.anySnap ? findSnap(targets, this.view.screenProjector(), px, a.snaps, { from, extra: pending }) : null;
     let p: V3 | null = snap?.p ?? this.view.pickAt(px.x, px.y)?.position ?? null;
     this.unlocked = p;
@@ -786,8 +792,6 @@ export class CadController {
 
   private commit(list: Commit[]) {
     for (const c of list) {
-      // A drawn work area is not an object: it goes to the area dialog, and the tool ends.
-      if (this.tool?.name === 'area' && c.type === 'polyline') { this.ui.onArea?.(c.geometry.v); queueMicrotask(() => this.stop()); continue; }
       const vertices = c.type === 'polyline' ? c.geometry.v : c.type === 'line' ? [c.geometry.a, c.geometry.b] : null;
       if (vertices && this.ui.vertexPoints()) {
         // The object and points on its vertices in one go (one undo step).

@@ -3,8 +3,8 @@
 
 export type V3 = [number, number, number];
 /** vertexpoints: click lines/polylines to put points on their vertices (the controller handles its clicks).
- *  area: the corners of a work area (master); it ends as a closed polyline the controller turns into an area. */
-export type ToolName = 'point' | 'line' | 'polyline' | 'circle' | 'vertexpoints' | 'area';
+ */
+export type ToolName = 'point' | 'line' | 'polyline' | 'circle' | 'vertexpoints';
 
 export type Commit =
   | { type: 'point'; geometry: { p: V3 } }
@@ -38,8 +38,7 @@ export class DrawTool {
         this.pts = [p];
         return [{ type: 'line', geometry: { a, b: p } }];
       }
-      case 'polyline':
-      case 'area': {
+      case 'polyline': {
         const last = this.pts[this.pts.length - 1];
         if (!last || !same(last, p)) this.pts.push(p);
         return [];
@@ -62,11 +61,6 @@ export class DrawTool {
   /** Enter / right click: end the object in progress. */
   finish(): Commit[] {
     const pts = this.pts;
-    if (this.name === 'area') {
-      if (pts.length < 3) return [];
-      this.pts = [];
-      return [{ type: 'polyline', geometry: { v: pts, closed: true } }];
-    }
     this.pts = [];
     return this.name === 'polyline' && pts.length >= 2 ? [{ type: 'polyline', geometry: { v: pts, closed: false } }] : [];
   }
@@ -94,8 +88,6 @@ export class DrawTool {
     for (let i = 1; i < this.pts.length; i++) lines.push([this.pts[i - 1], this.pts[i]]);
     const last = this.pts[this.pts.length - 1];
     if (last && cursor && this.name !== 'point') lines.push([last, cursor]);
-    // An area always closes: the edge back to the first corner.
-    if (this.name === 'area' && cursor && this.pts.length >= 2) lines.push([cursor, this.pts[0]]);
     return { lines };
   }
 
@@ -103,7 +95,6 @@ export class DrawTool {
     if (this.name === 'point') return 'cad.prompt.point';
     if (this.name === 'vertexpoints') return 'cad.prompt.pickLinework';
     if (this.name === 'circle') return this.pts.length ? 'cad.prompt.radius' : 'cad.prompt.center';
-    if (this.name === 'area') return this.pts.length ? 'cad.prompt.areaNext' : 'cad.prompt.areaFirst';
     return this.pts.length ? 'cad.prompt.next' : 'cad.prompt.first';
   }
 }

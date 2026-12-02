@@ -147,6 +147,7 @@ export function polygonCleaner(view: PointView, project: Project, scans: () => M
   update();
   return {
     toggle: () => toggle(),
+    off: () => { if (on) toggle(false); },
     get on() { return on; },
     onChange(fn: () => void) { listeners.push(fn); },
   };
