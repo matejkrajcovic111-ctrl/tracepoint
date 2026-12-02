@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { workerStart } from '../src/areas/start.ts';
-import { AREA_COLORS, blockOf, entityTouches, nextColor, showsInArea } from '../src/areas/geom.ts';
+import { AREA_COLORS, areaExtent, blockOf, entityTouches, nextColor, showsInArea } from '../src/areas/geom.ts';
 
 const X = -487300; const Y = -1212548;
 const sq: [number, number][] = [[X, Y], [X + 10, Y], [X + 10, Y + 10], [X, Y + 10]];
@@ -23,6 +23,10 @@ describe('area geometry in the browser', () => {
     assert.equal(nextColor([]), AREA_COLORS[0]);
     assert.equal(nextColor([AREA_COLORS[0], AREA_COLORS[2]]), AREA_COLORS[1]);
     assert.equal(nextColor(AREA_COLORS), AREA_COLORS[0]);
+  });
+  it('the area extent is its polygon box and the heights of the scans it touches', () => {
+    assert.deepEqual(areaExtent(sq, 250, 262), { min: [X, Y, 250], max: [X + 10, Y + 10, 262] });
+    assert.deepEqual(areaExtent(sq, null, null), { min: [X, Y, 0], max: [X + 10, Y + 10, 0] });
   });
   it('the 3D block runs from the lowest to the highest point, at least 1 m tall', () => {
     const b = blockOf(sq, 250, 262);

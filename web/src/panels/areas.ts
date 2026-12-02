@@ -3,7 +3,7 @@
 import { Eye, EyeOff, LandPlot, Settings2, SquareArrowOutUpRight, Trash2 } from 'lucide';
 import { api, type Area } from '../api';
 import { fmtInt, h, icon, iconButton, modal, toast } from '../dom';
-import { t, type Key } from '../i18n';
+import { t } from '../i18n';
 import { getPref, setPref } from '../prefs';
 import { replaceKeepingScroll } from '../keepscroll';
 
@@ -61,7 +61,7 @@ export class AreasPanel {
     this.save();
   }
 
-  /** Delete an area (its cut cloud goes; what was drawn in it stays in the whole project). */
+  /** Delete an area (what was drawn in it stays in the whole project). */
   private remove(a: Area) {
     const go = h('button', { class: 'btn danger', type: 'button' }, t('common.delete')) as HTMLButtonElement;
     const d = modal({
@@ -86,13 +86,13 @@ export class AreasPanel {
     if (!this.areas.length) { replaceKeepingScroll(this.list, h('div', { class: 'panel-empty' }, t('area.noneHint'))); return; }
     replaceKeepingScroll(this.list, ...this.areas.map((a) => {
       const on = !this.hidden.has(a.id);
-      const status = a.status === 'ready' ? `${fmtInt(a.pointCount)} ${t('area.points')}` : t(`area.status.${a.status}` as Key);
+      const objects = `${fmtInt(a.objectCount)} ${t('area.objects')}`;
       const row = h('div', { class: `tree-row layer-row area-row${on ? '' : ' muted'}`, title: a.name },
         iconButton(on ? Eye : EyeOff, t('area.show'), () => this.toggle(a.id)),
         h('span', { class: 'swatch', style: `background:${a.color}` }),
         h('div', { class: 'tree-main clickable', onclick: () => this.hooks.focus(a) },
           h('div', { class: 'tree-label' }, a.name),
-          h('div', { class: 'tree-sub faint' }, h('span', {}, a.workerName ?? t('area.noWorker')), h('span', {}, `· ${status}`))),
+          h('div', { class: 'tree-sub faint' }, h('span', {}, a.workerName ?? t('area.noWorker')), h('span', {}, `· ${objects}`))),
         h('a', { class: 'icon-btn', href: `/project/${this.projectId}?area=${a.id}`, title: t('area.open') }, icon(SquareArrowOutUpRight, 14)),
         iconButton(Trash2, t('common.delete'), () => this.remove(a), 'master'));
       return row;

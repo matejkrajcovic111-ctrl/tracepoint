@@ -35,16 +35,13 @@ export type ScanKind = 'drone' | 'slam' | 'terrestrial' | 'other';
 /** Noise cleaning strengths (server/lib/denoise.js). */
 export const NOISE_LEVELS = ['mild', 'medium', 'strong'] as const;
 export type NoiseLevel = typeof NOISE_LEVELS[number];
-export type AreaStatus = 'queued' | 'building' | 'ready' | 'failed';
-/** An area build in progress: one overall percentage, read speed while cutting (bytes/s), seconds so far and left. */
-export interface AreaProgress { stage: 'cutting' | 'converting'; percent: number; detail: string | null; rate: number | null; elapsed: number; eta: number | null }
-/** A work area: a polygon in plan (real coordinates) for one worker, with its own cut cloud. */
+/** What happened in a work area (masters). */
 export interface AreaActivity { byWorker: number; changes7d: number; lastAt: string | null; lastBy: string | null; days: number[] }
+/** A work area: a polygon in plan (real coordinates) for one worker. No cloud of its own: an area view shows the
+ *  project's scans with the outside hidden. minZ / maxZ: the height range of the scans it touches (null: none). */
 export interface Area {
   id: number; projectId: number; name: string; polygon: [number, number][]; color: string;
-  workerId: number | null; workerName: string | null; status: AreaStatus; error: string | null; needsRebuild: boolean;
-  pointCount: number | null; minZ: number | null; maxZ: number | null; builtAt: string | null; objectCount: number; url: string | null;
-  progress?: AreaProgress | null;
+  workerId: number | null; workerName: string | null; minZ: number | null; maxZ: number | null; objectCount: number;
   /** Masters only: what happened in the area (see server/routes/areas.js). */
   activity?: AreaActivity;
 }
@@ -248,7 +245,6 @@ export const api = {
   createArea: (projectId: number, b: { name: string; polygon: [number, number][]; color: string; workerId: number | null }) =>
     request<Area>('POST', `/api/projects/${projectId}/areas`, b),
   updateArea: (id: number, b: Partial<{ name: string; color: string; workerId: number | null }>) => request<Area>('PATCH', `/api/areas/${id}`, b),
-  rebuildArea: (id: number) => request<Area>('POST', `/api/areas/${id}/rebuild`, {}),
   deleteArea: (id: number) => request('DELETE', `/api/areas/${id}`),
 
   scans: (projectId: number) => request<Scan[]>('GET', `/api/projects/${projectId}/scans`),

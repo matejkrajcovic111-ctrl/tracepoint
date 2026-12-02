@@ -1,8 +1,7 @@
-// The master's work-areas screen (/project/:id/areas): every area with its colour, worker, cloud and objects;
-// open one area or the whole project, rebuild a cloud, rename, recolour, reassign or delete. Live.
-import { api, type Area, type AreaProgress, type Project, type User } from '../api';
-import { fmtBytes, fmtInt, h, modal, toast } from '../dom';
-import { fmtDuration } from '../progress';
+// The master's work-areas screen (/project/:id/areas): every area with its colour, worker and objects; open one
+// area or the whole project, rename, recolour, reassign or delete. Live.
+import { api, type Area, type Project, type User } from '../api';
+import { fmtInt, h, modal, toast } from '../dom';
 import { topBar } from '../home';
 import { t, type Key } from '../i18n';
 import { connectLive } from '../live';
@@ -22,32 +21,12 @@ export async function renderAreas(root: HTMLElement, user: User, projectId: numb
       h('div', { class: 'home-head' }, h('h1', {}, t('area.screen')),
         h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: `/project/${projectId}` }, t('area.wholeProject')))),
       h('table', { class: 'ie-table areas-table' },
-        h('thead', {}, h('tr', {}, ...(['area.col.area', 'area.col.worker', 'area.col.cloud', 'area.col.objects', 'area.col.progress'] as Key[]).map((k) => h('th', {}, t(k))), h('th', {}))),
+        h('thead', {}, h('tr', {}, ...(['area.col.area', 'area.col.worker', 'area.col.objects', 'area.col.progress'] as Key[]).map((k) => h('th', {}, t(k))), h('th', {}))),
         body),
       empty)));
 
   const save = async (a: Area, b: Parameters<typeof api.updateArea>[1]) => {
     try { upsert(await api.updateArea(a.id, b)); } catch (e) { toast((e as Error).message, 'error'); render(); }
-  };
-  /** Live progress of the areas being built (area-log messages), over what the list said. */
-  const progress = new Map<number, AreaProgress>();
-  const progressView = (p: AreaProgress) => h('div', { class: 'area-progress' },
-    h('div', { class: 'area-progress-text' },
-      h('strong', {}, `${Math.floor(p.percent)} %`),
-      ` · ${t(`area.stage.${p.stage}` as Key)}`,
-      p.detail && p.stage === 'cutting' ? h('span', { class: 'faint' }, ` (${p.detail})`) : null,
-      p.rate != null ? ` · ${fmtBytes(p.rate)}/s` : '',
-      p.eta != null ? ` · ${t('area.left').replace('{}', fmtDuration(p.eta))}` : ''),
-    h('div', { class: 'progress thin' }, h('div', { class: 'progress-fill', style: `width:${p.percent.toFixed(1)}%` })));
-  const cloud = (a: Area) => {
-    const p = a.status === 'building' ? progress.get(a.id) ?? a.progress : null;
-    if (p) return progressView(p);
-    if (a.status === 'ready') {
-      return h('span', {}, `${t('area.status.ready')} · ${fmtInt(a.pointCount)} ${t('area.points')}`,
-        a.needsRebuild ? h('span', { class: 'badge warn', style: 'margin-left:6px' }, t('area.needsRebuild')) : null);
-    }
-    return h('span', { class: a.status === 'failed' ? 'error-text' : 'dim', title: a.error ?? '' },
-      t(`area.status.${a.status}` as Key), a.error ? ` – ${a.error}` : '');
   };
   /** Progress of the area: objects by its worker, changes this week, the last change, and 14 days as small bars. */
   const activityView = (a: Area) => {
@@ -77,19 +56,14 @@ export async function renderAreas(root: HTMLElement, user: User, projectId: numb
       ...users.map((u) => h('option', { value: String(u.id) }, u.displayName))) as HTMLSelectElement;
     worker.value = a.workerId == null ? '' : String(a.workerId);
     worker.addEventListener('change', () => void save(a, { workerId: worker.value ? Number(worker.value) : null }));
-    const busy = a.status === 'queued' || a.status === 'building';
     return h('tr', { 'data-area': String(a.id) },
       h('td', {}, h('div', { class: 'area-cell' }, color, name)),
       h('td', {}, worker),
-      h('td', { class: 'area-cloud' }, cloud(a)),
       h('td', { class: 'num' }, fmtInt(a.objectCount)),
       h('td', {}, activityView(a)),
       h('td', { class: 'row-actions' },
         h('a', { class: 'btn primary', href: `/project/${projectId}?area=${a.id}` }, t('area.open')),
-        h('button', { class: 'btn', type: 'button', disabled: busy, onclick: async () => {
-          try { upsert(await api.rebuildArea(a.id)); } catch (e) { toast((e as Error).message, 'error'); }
-        } }, t('area.rebuild')),
-        h('button', { class: 'btn danger', type: 'button', disabled: a.status === 'building', onclick: () => remove(a) }, t('common.delete'))));
+        h('button', { class: 'btn danger', type: 'button', onclick: () => remove(a) }, t('common.delete'))));
   };
   const remove = (a: Area) => {
     const d = modal({
@@ -116,18 +90,8 @@ export async function renderAreas(root: HTMLElement, user: User, projectId: numb
   const live = connectLive(() => {});
   live.on((msg) => {
     if (msg.projectId !== projectId) return;
-    // Progress updates only that row's cloud cell (twice a second at most).
-    if (msg.type === 'area-log' && msg.progress) {
-      const id = Number(msg.areaId);
-      progress.set(id, msg.progress as AreaProgress);
-      const a = areas.find((x) => x.id === id);
-      const cell = body.querySelector(`tr[data-area="${id}"] .area-cloud`);
-      if (a && cell) { if (a.status !== 'building') a.status = 'building'; cell.replaceChildren(cloud(a)); }
-      return;
-    }
-    if (msg.type === 'area-changed' || msg.type === 'area-deleted') for (const id of [Number(msg.areaId)]) if (!Number.isNaN(id)) progress.delete(id);
     // An edit in progress (a name being typed) is not overwritten by a live refresh of another row.
-    if (msg.type === 'area-changed' || msg.type === 'area-deleted' || msg.type === 'area-status') {
+    if (msg.type === 'area-changed' || msg.type === 'area-deleted') {
       if (document.activeElement instanceof HTMLInputElement && body.contains(document.activeElement)) return;
       void reload();
     }

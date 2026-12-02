@@ -15,10 +15,10 @@ import { deletionsController, type CleanBody } from './deletionsui';
 import { ParcelLayer } from './viewer/parcellayer';
 import { symbolKeyButton } from './symbolkeyui';
 import { createDockview, type DockviewApi, type IContentRenderer } from 'dockview-core';
-import { api, setAreaContext, type Area, type Entity, type Layer, type Project, type Scan, type User, type V3 } from './api';
+import { api, setAreaContext, type Area, type Entity, type Layer, type Project, type User, type V3 } from './api';
 import { AreaBlocks } from './areas/blocks';
 import { openAreaDialog } from './areas/dialog';
-import { showsInArea } from './areas/geom';
+import { areaExtent, showsInArea } from './areas/geom';
 import { CadController, TOOL_KEYS } from './cad/controller';
 import { COMMAND_ALIAS, COMMANDS, commandLabel } from './cad/commands';
 import { CadRenderer } from './cad/render';
@@ -72,16 +72,6 @@ class Static implements IContentRenderer {
   init() {}
 }
 
-/** The area's cloud as a scan for the viewer (negative id, its extent from the polygon and the cut heights). */
-const areaScan = (a: Area): Scan => {
-  const xs = a.polygon.map((p) => p[0]), ys = a.polygon.map((p) => p[1]);
-  return {
-    id: -a.id, projectId: a.projectId, name: a.name, kind: 'other', status: 'ready', error: null, sourceBytes: 0, pointCount: a.pointCount,
-    min: [Math.min(...xs), Math.min(...ys), a.minZ ?? 0], max: [Math.max(...xs), Math.max(...ys), a.maxZ ?? 0],
-    addedAt: a.builtAt ?? '', convertedAt: a.builtAt, url: a.url,
-  };
-};
-
 /** A worker opening a project goes to their area (one) or chooses (several); with none they are told so. Workers have
  *  no whole-project view, so nothing else opens. */
 function workerLanding(root: HTMLElement, projectId: number, areas: Area[]) {
@@ -100,7 +90,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const project: Project = await api.project(projectId);
   let areas: Area[] = await api.areas(projectId).catch(() => []);
   const area = areaId == null ? null : areas.find((a) => a.id === areaId) ?? null;
-  if (areaId != null && !area) { toast(t('area.cloudNotReady'), 'error'); location.replace(`/project/${projectId}`); return; }
+  if (areaId != null && !area) { toast(t('area.gone'), 'error'); location.replace(`/project/${projectId}`); return; }
   if (!area && user.role !== 'master') { workerLanding(root, projectId, areas); return; }
   // Every request from here on says which area it works in: the server files new drawing there.
   setAreaContext(area?.id ?? null);
@@ -627,9 +617,12 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     viewportEl.append(h('div', { class: 'viewport-error' }, (err as Error).message));
   }
   if (area) {
-    // An area view shows the area's own cut cloud instead of the scans.
-    if (area.url && view) await view.addScan(areaScan(area)).then(() => view?.fitAll()).catch((e) => toast((e as Error).message, 'error'));
-    else toast(t('area.cloudNotReady'), 'info', 7000);
+    // An area view: the scans touching the area, everything outside its outline hidden (and never picked).
+    view?.setAreaFilter(area.polygon);
+    const n = await scans.load({ fit: false });
+    const box = areaExtent(area.polygon, area.minZ, area.maxZ);
+    view?.fitExtent(box.min, box.max);
+    if (!n) toast(t('area.noScans'), 'info', 7000);
   } else {
     await scans.load();
     const zs = [...scans.scansById().values()].filter((s) => s.min && s.max);
@@ -643,11 +636,9 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     const now = areas.find((a) => a.id === area.id);
     // The area was deleted or given to someone else: back to the project.
     if (!now) { location.href = `/project/${project.id}`; return; }
-    if (now.url && now.builtAt !== area.builtAt && view) {
-      view.removeScan(-area.id);
-      Object.assign(area, now);
-      await view.addScan(areaScan(area)).catch(() => {});
-    }
+    // A scan touching it was added, rebuilt or deleted.
+    Object.assign(area, now);
+    await scans.sync();
   };
   /** In an area view, objects of other areas (masters get all of them live) stay out. */
   const belongs = (e: Entity) => !area || showsInArea(area, e);

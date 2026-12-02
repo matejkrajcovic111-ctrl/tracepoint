@@ -65,3 +65,10 @@ export function blockOf(poly: P2[], minZ: number, maxZ: number): { bottom: numbe
   if (top - bottom < 1) { const mid = (top + bottom) / 2; bottom = mid - 0.5; top = mid + 0.5; }
   return { bottom, top, walls: edges(poly) };
 }
+
+/** The box to fit the view to in an area view: the polygon's plan box and the height range of the scans it touches
+ *  (0 when no scan does). */
+export function areaExtent(poly: P2[], minZ: number | null, maxZ: number | null): { min: V3; max: V3 } {
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+  return { min: [Math.min(...xs), Math.min(...ys), minZ ?? 0], max: [Math.max(...xs), Math.max(...ys), maxZ ?? 0] };
+}

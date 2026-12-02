@@ -49,15 +49,45 @@ export class ScansPanel {
 
   private notifyDetails() { for (const fn of this.detailListeners) fn(); }
 
-  async load() {
+  /** Load the scans (a worker: those touching their areas) into the view; fit: frame them all. Returns how many are
+   *  ready. */
+  async load({ fit = true } = {}): Promise<number> {
     this.scans = await api.scans(this.project.id);
     this.render();
     void this.loadPhotoCounts();
     const view = this.view();
-    if (!view) return;
-    const results = await Promise.allSettled(this.scans.filter((s) => s.status === 'ready').map((s) => view.addScan(s)));
+    const ready = this.scans.filter((s) => s.status === 'ready');
+    if (!view) return ready.length;
+    const results = await Promise.allSettled(ready.map((s) => view.addScan(s)));
     for (const r of results) if (r.status === 'rejected') toast(String(r.reason?.message ?? r.reason), 'error');
-    view.fitAll();
+    if (fit) view.fitAll();
+    return ready.length;
+  }
+
+  /** Read the list again and bring the view in line: new scans in, gone ones out, rebuilt ones reloaded (an area
+   *  view, which hears of its scans only as "area changed"). */
+  async sync() {
+    let list: Scan[];
+    try { list = await api.scans(this.project.id); } catch { return; }
+    const ids = new Set(list.map((s) => s.id));
+    for (const s of this.scans) if (!ids.has(s.id)) this.view()?.removeScan(s.id);
+    const before = new Map(this.scans.map((s) => [s.id, s]));
+    this.scans = list;
+    for (const s of list) this.applyToView(before.get(s.id), s);
+    this.notifyDetails();
+    this.render();
+  }
+
+  /** Put one scan's new state into the view. */
+  private applyToView(before: Scan | undefined, s: Scan) {
+    const view = this.view();
+    // Still ready, but a new octree (re-encoded): load it again from its new address.
+    if (reloadNeeded(before, s) && view?.hasScan(s.id)) view.removeScan(s.id);
+    // Not ready any more (rebuilding after a cleaning, re-converting): take the old octree out of the view,
+    // so the new one loads fresh when it is ready.
+    if (s.status !== 'ready' && view?.hasScan(s.id)) view.removeScan(s.id);
+    if (s.status !== 'converting') this.progress.delete(s.id);
+    if (s.status === 'ready' && view && !view.hasScan(s.id)) view.addScan(s).catch((e) => toast(e.message, 'error'));
   }
 
   /** Apply a live update for one scan. */
@@ -67,14 +97,7 @@ export class ScansPanel {
       const i = this.scans.findIndex((x) => x.id === id);
       const before = i >= 0 ? this.scans[i] : undefined;
       if (i >= 0) this.scans[i] = s; else this.scans.push(s);
-      const view = this.view();
-      // Still ready, but a new octree (re-encoded): load it again from its new address.
-      if (reloadNeeded(before, s) && view?.hasScan(s.id)) view.removeScan(s.id);
-      // Not ready any more (rebuilding after a cleaning, re-converting): take the old octree out of the view,
-      // so the new one loads fresh when it is ready.
-      if (s.status !== 'ready' && view?.hasScan(s.id)) view.removeScan(s.id);
-      if (s.status !== 'converting') this.progress.delete(s.id);
-      if (s.status === 'ready' && view && !view.hasScan(s.id)) view.addScan(s).catch((e) => toast(e.message, 'error'));
+      this.applyToView(before, s);
       this.notifyDetails();
       this.render();
     } catch { /* gone or not visible */ }
