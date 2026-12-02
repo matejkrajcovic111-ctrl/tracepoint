@@ -177,8 +177,8 @@ export function readLas(file) {
 }
 
 /** A master, two workers (jano, eva) and one project both workers are members of. */
-/** A master, workers Jano and Eva and a project they are members of. With workerAreas, each worker gets a small
- *  work area far from the test drawing and works in it, as the browser does (workers have no whole-project view). */
+/** A master, workers Jano and Eva and a project they are members of. With workerAreas, each worker gets a large
+ *  work area around the test drawing and works in it, as the browser does (workers draw only inside their area). */
 export async function teamProject(inst, name = 'Ulica', { workerAreas = false } = {}) {
   const master = client(inst.base);
   const s = await master.post('/api/setup', { code: setupCode(inst), username: 'matej', displayName: 'Matej', password: 'secret-pass-1' });
@@ -193,12 +193,15 @@ export async function teamProject(inst, name = 'Ulica', { workerAreas = false } 
   const users = (await master.get('/api/users')).data;
   await put(inst.base, master, `/api/projects/${project.id}/members`, { userIds: users.filter((x) => x.role === 'worker').map((x) => x.id) });
   if (workerAreas) {
-    for (const [i, u] of ['jano', 'eva'].entries()) {
-      const x = 10 * i;
-      const r = await master.post(`/api/projects/${project.id}/areas`, { name: `Oblasť ${u}`, color: '#3b82f6',
-        polygon: [[x, 0], [x + 1, 0], [x + 1, 1], [x, 1]], workerId: users.find((w) => w.username === u).id });
-      if (r.status !== 201) throw new Error(`area failed: ${r.status} ${JSON.stringify(r.data)}`);
-      workers[u].area = r.data.id;
+    // Workers draw only inside their area, and these tests (undo, history, groups, import …) have both draw around
+    // the same spot. Each gets a 2 km square around it, written straight to the database: the overlap check of the
+    // areas API would refuse the second, and overlapping does not matter for what these tests check.
+    const [cx, cy] = [-487300, -1212548];
+    const square = [[cx - 1000, cy - 1000], [cx + 1000, cy - 1000], [cx + 1000, cy + 1000], [cx - 1000, cy + 1000]];
+    for (const u of ['jano', 'eva']) {
+      const id = Number(inst.db.prepare(`INSERT INTO areas (project_id, name, polygon, color, worker_id, status) VALUES (?, ?, ?, '#3b82f6', ?, 'ready')`)
+        .run(project.id, `Oblasť ${u}`, JSON.stringify(square), users.find((w) => w.username === u).id).lastInsertRowid);
+      workers[u].area = id;
     }
   }
   return { master, jano: workers.jano, eva: workers.eva, project, users };

@@ -107,7 +107,8 @@ S-JTSK keep millimetre precision in 32-bit GPU buffers.
   click a project on the home page → *Assign users*). Masters read every scan's point data
   (`/data/scans/<id>/<file>`); a worker reads the scans whose extent touches one of their own work areas
   (`access.canReadScan`). An area view hides everything outside the area's plan polygon in the viewer (a permanent
-  'keep' deletion, `viewer/deletions.ts planKeep`), so no cloud is cut per area.
+  'keep' deletion, `viewer/deletions.ts planKeep`), so no cloud is cut per area. Whatever a worker draws or reshapes must lie entirely inside the area they work in
+  (`access.drawCheck`, `lib/areas.js entityInside`); masters draw anywhere.
 - **Settings follow the user** (`user_prefs`, `/api/me/prefs`): panel layout, display settings, theme and language
   are stored on the server, so signing in on another PC brings them along. The browser keeps a copy (the sign-in
   page's theme; a fallback when offline). Settings saved only in a browser before this are moved up once.

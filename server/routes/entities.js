@@ -1,5 +1,6 @@
 // /api/projects/:id/entities, /api/entities/:id, undo and redo. Workers change their own whole-project drawing and
-// everything in the areas assigned to them (also an earlier worker's); masters everything. Changes go live to masters,
+// everything in the areas assigned to them (also an earlier worker's), and whatever they draw or reshape must lie
+// entirely inside the area they work in (access.drawCheck); masters everything. Changes go live to masters,
 // the author and the workers of the areas the object shows in.
 import express from 'express';
 import { createEntityStore, toEntity, validateEntity } from '../lib/entities.js';
@@ -52,6 +53,7 @@ export function entitiesRouter({ db, live, access }) {
     const p = access.visibleProject(req, req.params.id);
     const b = req.body || {};
     const { geometry, props } = validateEntity(b.type, b.geometry, b.props ?? {});
+    access.drawCheck(req, p.id)(b.type, geometry);
     const layer = drawLayer(user, p.id, b.layerId);
     const areaId = access.areaOf(req, p.id)?.id ?? null;
     const e = store.create({ projectId: p.id, userId: user.id, layerId: layer.id, type: b.type, geometry, props, areaId });
@@ -65,6 +67,7 @@ export function entitiesRouter({ db, live, access }) {
     const b = req.body || {};
     if (b.version !== e.version) fail(409, 'This object was changed meanwhile. Reload and try again.');
     const v = validateEntity(e.type, b.geometry ?? JSON.parse(e.geometry), b.props ?? JSON.parse(e.props));
+    if (b.geometry !== undefined) access.drawCheck(req, e.project_id)(e.type, v.geometry);
     const layerId = b.layerId === undefined ? undefined : drawLayer(user, e.project_id, b.layerId).id;
     const n = store.update(e, user.id, {
       layerId, geometry: b.geometry === undefined ? undefined : v.geometry, props: b.props === undefined ? undefined : v.props,
@@ -88,9 +91,11 @@ export function entitiesRouter({ db, live, access }) {
     const items = req.body?.items;
     if (!Array.isArray(items) || !items.length || items.length > MAX_BATCH) fail(400, `Send 1 to ${MAX_BATCH} objects.`);
     const areaId = access.areaOf(req, p.id)?.id ?? null;
+    const inside = access.drawCheck(req, p.id);
     const layers = new Map();
     const checked = items.map((b) => {
       const { geometry, props } = validateEntity(b?.type, b?.geometry, b?.props ?? {});
+      inside(b.type, geometry);
       if (!layers.has(b.layerId)) layers.set(b.layerId, drawLayer(user, p.id, b.layerId).id);
       return { layerId: layers.get(b.layerId), type: b.type, geometry, props, areaId };
     });
@@ -105,11 +110,13 @@ export function entitiesRouter({ db, live, access }) {
     const p = access.visibleProject(req, req.params.id);
     const items = req.body?.items;
     if (!Array.isArray(items) || !items.length || items.length > MAX_BATCH) fail(400, `Send 1 to ${MAX_BATCH} objects.`);
+    const inside = access.drawCheck(req, p.id);
     const list = items.map((b) => {
       const e = ownEntity(req, b?.id);
       if (e.project_id !== p.id) fail(404, 'No such object.');
       if (b.version !== e.version) fail(409, 'This object was changed meanwhile. Reload and try again.');
       const v = validateEntity(e.type, b.geometry ?? JSON.parse(e.geometry), b.props ?? JSON.parse(e.props));
+      if (b.geometry !== undefined) inside(e.type, v.geometry);
       // A new layer (Properties): one of this project the user may draw on.
       const layerId = b.layerId === undefined ? undefined : drawLayer(req.user, p.id, b.layerId).id;
       return { row: e, change: { layerId, geometry: b.geometry === undefined ? undefined : v.geometry, props: b.props === undefined ? undefined : v.props } };
@@ -130,9 +137,11 @@ export function entitiesRouter({ db, live, access }) {
     const n = create.length + update.length + del.length;
     if (!n || n > MAX_BATCH) fail(400, `Send 1 to ${MAX_BATCH} objects.`);
     const areaId = access.areaOf(req, p.id)?.id ?? null;
+    const inside = access.drawCheck(req, p.id);
     const layers = new Map();
     const made = create.map((c) => {
       const { geometry, props } = validateEntity(c?.type, c?.geometry, c?.props ?? {});
+      inside(c.type, geometry);
       if (!layers.has(c.layerId)) layers.set(c.layerId, drawLayer(user, p.id, c.layerId).id);
       return { layerId: layers.get(c.layerId), type: c.type, geometry, props, areaId };
     });
@@ -145,6 +154,7 @@ export function entitiesRouter({ db, live, access }) {
       const e = own(u?.id);
       if (u.version !== e.version) fail(409, 'This object was changed meanwhile. Reload and try again.');
       const v = validateEntity(e.type, u.geometry ?? JSON.parse(e.geometry), u.props ?? JSON.parse(e.props));
+      if (u.geometry !== undefined) inside(e.type, v.geometry);
       const layerId = u.layerId === undefined ? undefined : drawLayer(user, p.id, u.layerId).id;
       return { row: e, change: { layerId, geometry: u.geometry === undefined ? undefined : v.geometry, props: u.props === undefined ? undefined : v.props } };
     });

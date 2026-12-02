@@ -101,6 +101,38 @@ describe('work areas', () => {
     assert.equal((await t.jano.patch(`/api/entities/${line.id}`, { version: line.version, geometry: { a: [X0, Y, 255], b: [X0 + 1, Y, 255] } }, inArea(north))).status, 404);
   });
 
+  it('a worker draws only inside their own area: anything reaching outside it is refused', async () => {
+    const post = (geometry, type = 'point', o = inArea(north)) => t.jano.post(`/api/projects/${pid()}/entities`, { layerId: zero, type, geometry }, o);
+    // North is x 5…15, y -10…+10 around Y.
+    assert.equal((await post({ p: [X0 + 15, Y + 10, 255] })).status, 201, 'a corner of the area counts as inside');
+    for (const [type, g] of [
+      ['point', { p: [X0 + 16, Y, 255] }],
+      ['line', { a: [X0 + 6, Y, 255], b: [X0 + 20, Y, 255] }],
+      ['polyline', { v: [[X0 + 6, Y, 255], [X0 + 14, Y, 255], [X0 + 14, Y + 30, 255]], closed: false }],
+      ['circle', { c: [X0 + 14, Y, 255], r: 3 }],
+    ]) {
+      const r = await post(g, type);
+      assert.equal(r.status, 403, `${type} ${JSON.stringify(r.data)}`);
+      assert.match(r.data.error, /inside your work area/);
+    }
+    // Without an area a worker draws nothing.
+    assert.equal((await post({ p: [X0 + 8, Y, 255] }, 'point', {})).status, 403);
+    // Moving an object out, or a batch with one object outside, is refused as a whole.
+    const pt = (await post({ p: [X0 + 8, Y + 1, 255] })).data;
+    assert.equal((await t.jano.patch(`/api/entities/${pt.id}`, { version: pt.version, geometry: { p: [X0 + 30, Y, 255] } }, inArea(north))).status, 403);
+    assert.equal((await t.jano.post(`/api/projects/${pid()}/entities/update`, { items: [{ id: pt.id, version: pt.version, geometry: { p: [X0 + 30, Y, 255] } }] }, inArea(north))).status, 403);
+    const before = (await t.jano.get(`/api/projects/${pid()}/entities`, inArea(north))).data.length;
+    const batch = await t.jano.post(`/api/projects/${pid()}/entities/batch`, { items: [
+      { layerId: zero, type: 'point', geometry: { p: [X0 + 9, Y, 255] } }, { layerId: zero, type: 'point', geometry: { p: [X0 + 40, Y, 255] } }] }, inArea(north));
+    assert.equal(batch.status, 403);
+    assert.equal((await t.jano.get(`/api/projects/${pid()}/entities`, inArea(north))).data.length, before);
+    const apply = await t.jano.post(`/api/projects/${pid()}/entities/apply`, { create: [{ layerId: zero, type: 'point', geometry: { p: [X0 + 40, Y, 255] } }] }, inArea(north));
+    assert.equal(apply.status, 403);
+    // Changing only the code of an object stays allowed; the master draws anywhere.
+    assert.equal((await t.jano.patch(`/api/entities/${pt.id}`, { version: pt.version, props: { code: '7' } }, inArea(north))).status, 200);
+    assert.equal((await t.master.post(`/api/projects/${pid()}/entities`, { layerId: zero, type: 'point', geometry: { p: [X0 + 40, Y, 255] } }, inArea(north))).status, 201);
+  });
+
   it('a worker works only in an area: the whole project’s drawing and export are refused', async () => {
     for (const url of ['entities', 'export.txt', 'export.dxf']) {
       const r = await t.jano.get(`/api/projects/${pid()}/${url}`);
@@ -147,9 +179,10 @@ describe('work areas', () => {
     // The old worker lost the area; the master's whole-project drawing stays the master's.
     assert.equal((await t.jano.patch(`/api/entities/${whole.id}`, { version: whole.version, geometry: { p: [X0 + 8, Y, 255] } })).status, 404);
     assert.equal((await t.eva.patch(`/api/entities/${whole.id}`, { version: whole.version, geometry: { p: [X0 + 8, Y, 255] } }, inArea(north))).status, 404);
-    const mine = (await t.jano.post(`/api/projects/${pid()}/entities`, { layerId: zeroLayer, type: 'point', geometry: { p: [X0 + 30, Y, 255] } })).data;
+    // Without an area open a worker draws nothing (they draw only inside their own areas).
+    assert.equal((await t.jano.post(`/api/projects/${pid()}/entities`, { layerId: zeroLayer, type: 'point', geometry: { p: [X0 + 30, Y, 255] } })).status, 403);
     const stillJano = (await t.eva.post(`/api/projects/${pid()}/entities`, { layerId: zeroLayer, type: 'point', geometry: { p: [X0 + 9, Y, 255] } }, inArea(north))).data;
-    assert.ok(mine.id && stillJano.id);
+    assert.ok(stillJano.id);
     const evaPoint = await t.eva.patch(`/api/entities/${stillJano.id}`, { version: stillJano.version, geometry: { p: [X0 + 9.5, Y, 255] } }, inArea(north));
     assert.equal(evaPoint.status, 200);
     // Jano's earlier point in North (from the drawing test) is Eva's to change now, and no longer Jano's.

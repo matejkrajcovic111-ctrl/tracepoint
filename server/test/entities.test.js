@@ -53,7 +53,7 @@ describe('drawing on the server', () => {
     const z = (await t.master.get(`/api/projects/${other.id}/layers`)).data[0].id;
     await fetch(`${inst.base}/api/projects/${other.id}/members`, { method: 'PUT', headers: { cookie: t.master.cookie, 'x-tp': '1', 'content-type': 'application/json' }, body: JSON.stringify({ userIds: t.users.filter((u) => u.role === 'worker').map((u) => u.id) }) });
     const jano = t.users.find((u) => u.username === 'jano').id;
-    const a = (await t.master.post(`/api/projects/${other.id}/areas`, { name: 'Jano', color: '#3b82f6', polygon: [[0, 0], [1, 0], [1, 1], [0, 1]], workerId: jano })).data;
+    const a = (await t.master.post(`/api/projects/${other.id}/areas`, { name: 'Jano', color: '#3b82f6', polygon: [[P[0] - 1, P[1] - 1], [P[0] + 1, P[1] - 1], [P[0] + 1, P[1] + 1], [P[0] - 1, P[1] + 1]], workerId: jano })).data;
     const home = t.jano.area;
     t.jano.area = a.id;
     try { assert.equal((await point(t.jano, '618', z, other.id)).data.props.number, 10001); } finally { t.jano.area = home; }

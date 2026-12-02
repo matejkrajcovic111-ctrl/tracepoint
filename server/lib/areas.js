@@ -140,3 +140,48 @@ export function entityTouches(poly, e) {
   if (e.type === 'polyline' && g.closed && v.length > 2) segs.push([v[v.length - 1], v[0]]);
   return segs.some(([a, b]) => edges(poly).some(([c, d]) => segmentsMeet(a, b, c, d)));
 }
+
+/** Is (x, y) inside the polygon, or within tol of its border? */
+const insideNear = (poly, p, tol = TOL) => insidePolygon(poly, p[0], p[1]) || boundaryDist(poly, p) <= tol;
+
+/**
+ * Does segment ab stay inside the polygon (its border counts)? The segment is cut where it meets the polygon's
+ * edges and corners; each piece's middle must be inside, so a segment leaving through a notch and coming back is
+ * caught even when both ends are inside.
+ */
+function segmentInside(poly, a, b) {
+  if (!insideNear(poly, a) || !insideNear(poly, b)) return false;
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  if (!l2) return true;
+  const ts = [0, 1];
+  for (const [c, d] of edges(poly)) {
+    // Corners near the segment, and proper crossings.
+    const t = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2;
+    if (t > 0 && t < 1) ts.push(t);
+    const ex = d[0] - c[0], ey = d[1] - c[1], den = dx * ey - dy * ex;
+    if (den) {
+      const u = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / den;
+      const v = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / den;
+      if (u > 0 && u < 1 && v >= 0 && v <= 1) ts.push(u);
+    }
+  }
+  ts.sort((x, y) => x - y);
+  for (let i = 1; i < ts.length; i++) {
+    const m = (ts[i - 1] + ts[i]) / 2;
+    if (!insideNear(poly, [a[0] + m * dx, a[1] + m * dy])) return false;
+  }
+  return true;
+}
+
+/** Is a drawn object entirely inside the area (its border counts): a worker draws only there. */
+export function entityInside(poly, e) {
+  const g = e.geometry || {};
+  if (e.type === 'point') return !!g.p && insideNear(poly, g.p);
+  if (e.type === 'circle') return !!g.c && g.r >= 0 && insideNear(poly, g.c) && insidePolygon(poly, g.c[0], g.c[1]) && boundaryDist(poly, g.c) >= g.r - TOL;
+  const v = e.type === 'line' ? [g.a, g.b] : g.v;
+  if (!Array.isArray(v) || !v.length || v.some((p) => !Array.isArray(p))) return false;
+  if (v.length === 1) return insideNear(poly, v[0]);
+  const segs = v.slice(1).map((p, i) => [v[i], p]);
+  if (e.type === 'polyline' && g.closed && v.length > 2) segs.push([v[v.length - 1], v[0]]);
+  return segs.every(([a, b]) => segmentInside(poly, a, b));
+}

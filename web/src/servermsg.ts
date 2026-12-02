@@ -183,6 +183,7 @@ const SK: [string, string][] = [
   ['Area corners need x and y coordinates.', 'Rohy oblasti potrebujú súradnice x a y.'],
   ['An area needs at least 3 corners.', 'Oblasť potrebuje aspoň 3 rohy.'],
   ['An area can have at most {} corners.', 'Oblasť môže mať najviac {} rohov.'],
+  ['Draw only inside your work area.', 'Kreslite len vnútri svojej pracovnej oblasti.'],
   ['The edges of an area must not cross.', 'Hrany oblasti sa nesmú pretínať.'],
   ['The area has no area.', 'Oblasť nemá žiadnu plochu.'],
   ['Choose an active user for the area.', 'Vyberte pre oblasť aktívneho používateľa.'],

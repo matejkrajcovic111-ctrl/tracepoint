@@ -262,7 +262,8 @@ Ponuka **Súbor**.
    samy.
 3. Pracovník otvorí projekt a ocitne sa vo svojej oblasti (alebo si vyberie) a vidí len mračno vnútri nej a kresbu v nej
    a okolo nej. Prehliadač načíta skeny, ktorých sa oblasť dotýka; výber, prichytávanie a meranie siahajú len na body
-   vnútri oblasti a čo nakreslí, patrí oblasti. Kresba v oblasti patrí oblasti; kresba celého projektu sa ukáže v každej oblasti, ktorej sa dotýka.
+   vnútri oblasti. Všetko, čo nakreslí alebo zmení, musí ležať celé vnútri oblasti (hranica sa počíta): server
+   odmietne čokoľvek, čo siaha von, aj zadané súradnice a importy. Kresba v oblasti patrí oblasti; kresba celého projektu sa ukáže v každej oblasti, ktorej sa dotýka.
 4. Hlavní vidia kresbu všetkých naživo a oblasti ako farebné priehľadné bloky (tlačidlo s okom na paneli Projekt
    alebo panel **Pracovné oblasti** na jednotlivé oblasti). Keď oblasť pridelíte inému pracovníkovi, nový môže meniť
    všetko v nej, aj kresbu predchádzajúceho.

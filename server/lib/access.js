@@ -1,5 +1,5 @@
 // Who may see which project, area and drawing. Shared by app.js and the routers.
-import { entityTouches, extentTouches } from './areas.js';
+import { entityInside, entityTouches, extentTouches } from './areas.js';
 import { ENTITY_SELECT } from './entities.js';
 import { fail, needUser } from './http.js';
 
@@ -55,6 +55,20 @@ export function createAccess(db) {
     return area;
   };
 
+  /**
+   * Where this person may put drawing: masters anywhere; a worker only entirely inside the work area they work in
+   * (none open: nowhere). Returns a check (type, geometry) that fails with 403 outside.
+   */
+  const drawCheck = (req, projectId) => {
+    const user = needUser(req);
+    if (user.role === 'master') return () => {};
+    const area = areaOf(req, projectId);
+    const poly = area ? JSON.parse(area.polygon) : null;
+    return (type, geometry) => {
+      if (!poly || !entityInside(poly, { type, geometry })) fail(403, 'Draw only inside your work area.');
+    };
+  };
+
   /** Does an entity row show in an area: drawn in it, or drawn in the whole project and touching it. */
   const inArea = (area, e) => e.area_id === area.id
     || (e.area_id == null && entityTouches(area.poly, { type: e.type, geometry: JSON.parse(e.geometry) }));
@@ -83,5 +97,5 @@ export function createAccess(db) {
   /** Everyone working in a project: masters, members (a "reload the drawing" message). */
   const projectAudience = (projectId) => (u) => u.role === 'master' || isMember(u.id, projectId);
 
-  return { projectRow, isMember, canSeeProject, visibleProject, areaRow, projectAreas, canReadScan, canUseArea, areaOf, viewArea, inArea, canChangeEntity, visibleEntities, entityAudience, projectAudience };
+  return { projectRow, isMember, canSeeProject, visibleProject, areaRow, projectAreas, canReadScan, canUseArea, areaOf, viewArea, drawCheck, inArea, canChangeEntity, visibleEntities, entityAudience, projectAudience };
 }

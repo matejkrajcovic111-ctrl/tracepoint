@@ -123,6 +123,7 @@ export function importRouter({ db, live, access }) {
     if (height !== null && !Number.isFinite(height)) fail(400, 'The height must be a number.');
     const oneLayer = b.layerMode === 'one' || f.kind === 'txt';
     const areaId = access.areaOf(req, p.id)?.id ?? null;
+    const inside = access.drawCheck(req, p.id); // a worker imports only into their area, entirely inside it
     // Points whose numbers the project has already (or the file repeats) get new numbers when asked.
     let renumbered = 0;
     if (b.renumber === 'yes') {
@@ -166,6 +167,7 @@ export function importRouter({ db, live, access }) {
         const g = height !== null && isFlat(e) ? lifted(e.geometry, height) : e.geometry;
         let checked;
         try { checked = validateEntity(e.type, g, e.props ?? {}); } catch (err) { fail(400, `${e.line ? `Line ${e.line}` : e.type}: ${err.message}`); }
+        inside(e.type, checked.geometry);
         return { layerId: layerFor(e.layer ?? '0'), type: e.type, geometry: checked.geometry, props: checked.props, number: e.number ?? null, areaId };
       });
       return { entities: store.createMany(p.id, user.id, items), newLayers };

@@ -9,8 +9,15 @@ describe('work area progress', () => {
   const point = (c, x, y) => c.post(`/api/projects/${t.project.id}/entities`, { layerId: zero, type: 'point', geometry: { p: [x, y, 1] } });
   before(async () => {
     inst = await startInstance();
-    t = await teamProject(inst, 'Postup', { workerAreas: true });
+    t = await teamProject(inst, 'Postup');
     zero = (await t.master.get(`/api/projects/${t.project.id}/layers`)).data[0].id;
+    // Jano's area x 0…1, Eva's x 10…11; each works in their own.
+    for (const [u, x] of [['jano', 0], ['eva', 10]]) {
+      const r = await t.master.post(`/api/projects/${t.project.id}/areas`, { name: `Oblasť ${u}`, color: '#3b82f6',
+        polygon: [[x, 0], [x + 1, 0], [x + 1, 1], [x, 1]], workerId: t.users.find((w) => w.username === u).id });
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      t[u].area = r.data.id;
+    }
     const a = await point(t.jano, 0.2, 0.2);
     assert.equal(a.status, 201, JSON.stringify(a.data));
     await point(t.jano, 0.4, 0.4);

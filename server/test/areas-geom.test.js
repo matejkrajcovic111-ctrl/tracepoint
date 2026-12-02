@@ -1,7 +1,7 @@
 // Geometry of work areas: valid polygons, overlap between areas, objects touching an area.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { entityTouches, extentTouches, insidePolygon, polygonsOverlap, validatePolygon } from '../lib/areas.js';
+import { entityInside, entityTouches, extentTouches, insidePolygon, polygonsOverlap, validatePolygon } from '../lib/areas.js';
 
 const X = -487300; const Y = -1212548;
 const sq = (x0, y0, s) => [[X + x0, Y + y0], [X + x0 + s, Y + y0], [X + x0 + s, Y + y0 + s], [X + x0, Y + y0 + s]];
@@ -58,5 +58,28 @@ describe('what belongs to an area', () => {
   it('a scan extent touches when the boxes meet', () => {
     assert.equal(extentTouches(area, [X + 9, Y + 9, 0], [X + 30, Y + 30, 1]), true);
     assert.equal(extentTouches(area, [X + 11, Y, 0], [X + 30, Y + 30, 1]), false);
+  });
+});
+
+describe('is an object entirely inside an area (workers draw only there)', () => {
+  // A U shape: the notch x 4…6, y 4…10 is outside.
+  const U = [[0, 0], [10, 0], [10, 10], [6, 10], [6, 4], [4, 4], [4, 10], [0, 10]];
+  const g = (type, geometry) => ({ type, geometry });
+  it('points inside or on the border are inside', () => {
+    assert.equal(entityInside(U, g('point', { p: [1, 1, 0] })), true);
+    assert.equal(entityInside(U, g('point', { p: [10, 5, 0] })), true);
+    assert.equal(entityInside(U, g('point', { p: [5, 8, 0] })), false);
+  });
+  it('a line with both ends inside that passes through the notch is outside', () => {
+    assert.equal(entityInside(U, g('line', { a: [2, 8, 0], b: [8, 8, 0] })), false);
+    assert.equal(entityInside(U, g('line', { a: [2, 2, 0], b: [8, 2, 0] })), true);
+    assert.equal(entityInside(U, g('line', { a: [4, 10, 0], b: [4, 4, 0] })), true); // along the border
+  });
+  it('a closed polyline counts its closing edge; a circle must fit', () => {
+    assert.equal(entityInside(U, g('polyline', { v: [[2, 8, 0], [2, 2, 0], [8, 2, 0], [8, 8, 0]], closed: false })), true);
+    assert.equal(entityInside(U, g('polyline', { v: [[2, 8, 0], [2, 2, 0], [8, 2, 0], [8, 8, 0]], closed: true })), false);
+    assert.equal(entityInside(U, g('circle', { c: [2, 2, 0], r: 1.5 })), true);
+    assert.equal(entityInside(U, g('circle', { c: [2, 2, 0], r: 3 })), false);
+    assert.equal(entityInside(U, g('circle', { c: [5, 2, 0], r: 2.5 })), false); // reaches into the notch
   });
 });

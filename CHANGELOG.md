@@ -11,7 +11,9 @@ by hand when updating, and its notes say which.
   Rebuild cloud and the cutting progress are gone. The old cut clouds are deleted on the first start, which frees
   their disk space.
 - A worker's browser loads the scans their area touches; picking, snapping and measuring reach only the points
-  inside the area, and what they draw belongs to the area as before.
+  inside the area.
+- Workers draw only inside their own work area: the server refuses any object that reaches outside it (drawn, typed,
+  moved, reshaped or imported), and drawing with no area open.
 - Reset view (Ctrl+R) in an area view frames the area.
 - Going back to 1.0.0 after this version needs Rebuild cloud on every area made meanwhile (1.0.1 deletes the cut
   clouds).
