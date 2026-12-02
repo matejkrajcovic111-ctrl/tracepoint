@@ -1,6 +1,6 @@
 // Project panel: the project's scans grouped by type, with visibility, status, zoom, rename, delete,
 // retry and the upload dialog (master).
-import { fmtDuration, parseProgress } from '../progress';
+import { backgroundProgress, fmtDuration, parseProgress, type Progress } from '../progress';
 import { dismissUpload, onUploadsChanged, startPhotoUpload, startUpload, uploadsFor, type Upload } from '../uploads';
 import { openPhotosDialog, photoPicker } from '../photopicker';
 import { LAS_HEADER_BYTES, lasExtent, type Extent } from '../photoset';
@@ -95,7 +95,8 @@ export class ScansPanel {
     // Not ready any more (rebuilding after a cleaning, re-converting): take the old octree out of the view,
     // so the new one loads fresh when it is ready.
     if (s.status !== 'ready' && view?.hasScan(s.id)) view.removeScan(s.id);
-    if (s.status !== 'converting') this.progress.delete(s.id);
+    // Kept while converting, and while a ready scan gets its normals in the background.
+    if (s.status !== 'converting' && !s.background) this.progress.delete(s.id);
     if (s.status === 'ready' && view && !view.hasScan(s.id)) view.addScan(s).catch((e) => toast(e.message, 'error'));
   }
 
@@ -125,7 +126,7 @@ export class ScansPanel {
   setProgress(id: number, line: string) {
     const p = parseProgress(line);
     if (!p) return;
-    const text = `${p.stage ? `${t(`scans.stage.${p.stage}` as Key)} · ` : ''}${Math.round(p.percent)} %`;
+    const text = progressText(p);
     if (this.progress.get(id) === text) return;
     this.progress.set(id, text);
     this.render();
@@ -158,9 +159,22 @@ export class ScansPanel {
     replaceKeepingScroll(this.element, head, h('div', { class: 'tree' }, upGroup, ...groups));
   }
 
+  /** The status badge: converting with its progress, ready with its background normals (shading), else the status. */
+  private statusText(s: Scan): string {
+    const live = this.progress.get(s.id);
+    if (s.status === 'converting' && live) return `${t('scans.status.converting')} ${live}`;
+    if (s.status === 'ready') {
+      const p = backgroundProgress(s.background);
+      const running = live ?? (p ? progressText(p) : null);
+      if (running) return `${t('scans.status.ready')} · ${t('scans.shading.running')}: ${running}`;
+      if (s.background?.phase === 'waiting') return `${t('scans.status.ready')} · ${t('scans.shading.waiting')}`;
+    }
+    return t(`scans.status.${s.status}` as Key);
+  }
+
   private row(s: Scan) {
     const visible = !this.hidden.has(s.id);
-    const status = s.status === 'converting' && this.progress.has(s.id) ? `${t('scans.status.converting')} ${this.progress.get(s.id)}` : t(`scans.status.${s.status}` as Key);
+    const status = this.statusText(s);
     const toggle = iconButton(visible ? Eye : EyeOff, visible ? t('common.hide') : t('common.show'), () => {
       if (visible) this.hidden.add(s.id); else this.hidden.delete(s.id);
       this.view()?.setScanVisible(s.id, !visible);
@@ -382,4 +396,9 @@ function photosChanged(scanName: string) {
 /** A two-column list of label → value. */
 function dl(rows: [string, string][]) {
   return h('dl', { class: 'kv' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+}
+
+/** "stage · 40 %" (or "40 %" without a stage) for the scan list. */
+function progressText(p: Progress): string {
+  return `${p.stage ? `${t(`scans.stage.${p.stage}` as Key)} · ` : ''}${Math.round(p.percent)} %`;
 }

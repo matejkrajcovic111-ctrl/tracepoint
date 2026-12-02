@@ -6,13 +6,16 @@
 #
 # Built for scans larger than memory: coordinates, tile numbers, the tile order and the normals live in files on
 # disk (numpy memmaps) next to the output; the points are worked through tile by tile, each with its neighbouring
-# tiles up to a margin, so neighbours across tile and part borders are found.
+# tiles up to a margin, so neighbours across tile and part borders are found. The tiles are shared out to worker
+# processes (fork; Linux), as many as the server's cores and free memory allow (pick_workers), each writing its own
+# points' rows of the normals file; the result is the same as on one core.
 #
 #   python normals.py --out DIR part1.las [part2.las ...]   → prints "progress N" lines, then the output paths (JSON)
 import argparse
 import copy
 import json
 import math
+import multiprocessing as mp
 import os
 import shutil
 import sys
@@ -26,13 +29,55 @@ NAMES = ("NormalX", "NormalY", "NormalZ")
 CHUNK = 2_000_000
 BATCH = 300_000
 MARGIN = 2_000_000_000
+# Worker processes need fork (they share the memory-mapped files); elsewhere the tiles are worked through on one core.
+CAN_FORK = "fork" in mp.get_all_start_methods()
+# Memory kept free for the web server, the system and this script's main process, and the most one tile worker uses
+# (its tile with the tiles around it, their search tree and a query batch; measured, see PER_WORKER below).
+RESERVE = 1536 << 20
+PER_WORKER = 900 << 20
+
+
+def cpu_cores():
+    """The cores this process may run on (its CPU affinity / container share where the system tells)."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except AttributeError:
+        return os.cpu_count() or 1
+
+
+def available_memory():
+    """Bytes of memory free for new work: MemAvailable, less a container's (cgroup v2) limit when that is lower.
+    None when the system does not tell (not Linux)."""
+    try:
+        with open("/proc/meminfo") as f:
+            avail = next(int(l.split()[1]) * 1024 for l in f if l.startswith("MemAvailable:"))
+    except (OSError, StopIteration, ValueError):
+        return None
+    try:
+        with open("/sys/fs/cgroup/memory.max") as f:
+            limit = f.read().strip()
+        if limit != "max":
+            with open("/sys/fs/cgroup/memory.current") as f:
+                avail = min(avail, int(limit) - int(f.read().strip()))
+    except (OSError, ValueError):
+        pass
+    return avail
+
+
+def pick_workers(cores, mem_available):
+    """Worker processes for the tiles: every core, as far as the free memory goes after the reserve; at least one.
+    Unknown memory: one (nothing to go by)."""
+    if not mem_available:
+        return 1
+    by_memory = (mem_available - RESERVE) // PER_WORKER
+    return int(max(1, min(cores, by_memory)))
 
 
 class NotEnoughDisk(Exception):
     pass
 
 
-def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None):
+def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None, workers=None):
     os.makedirs(out_dir, exist_ok=True)
     counts, mins, maxs = [], [], []
     for f in inputs:
@@ -50,7 +95,7 @@ def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None):
     hi = np.max(maxs, axis=0)
     work = tempfile.mkdtemp(prefix="normals-", dir=out_dir)
     try:
-        normals = _normals(inputs, work, n_all, lo, hi, k, tile_points, progress)
+        normals = _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers)
         outs = []
         offset = 0
         for f, n in zip(inputs, counts):
@@ -64,7 +109,7 @@ def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress):
+def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers):
     mm = lambda name, dtype, shape: np.lib.format.open_memmap(os.path.join(work, name), "w+", dtype, shape)
     normals = mm("normals.npy", np.int8, (max(n_all, 1), 3))
     if n_all == 0:
@@ -106,39 +151,72 @@ def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress):
         dest = pos[ts] + (np.arange(len(ts)) - np.repeat(first, cnt))
         order[dest] = (np.arange(a, b))[s]
         pos[u] += cnt
+    tiles = np.nonzero(sizes)[0].tolist()
+    if workers is None:
+        workers = pick_workers(cpu_cores(), available_memory())
+    workers = max(1, min(int(workers), len(tiles))) if CAN_FORK else 1
+    # What the tile workers read (forked: they share these, the memory-mapped files included).
+    _STATE.update(xyz=xyz, order=order, starts=starts, sizes=sizes, normals=normals, nx=nx, ny=ny, tile=tile,
+                  margin=margin, k=k, threads=-1 if workers == 1 else 1)
     done = 0
-    for t in np.nonzero(sizes)[0]:
-        tx, ty = t % nx, t // nx
-        own = np.asarray(order[starts[t]:starts[t] + sizes[t]], np.int64)
-        around = [own]
-        for jy in range(max(0, ty - 1), min(ny, ty + 2)):
-            for jx in range(max(0, tx - 1), min(nx, tx + 2)):
-                j = jy * nx + jx
-                if j != t and sizes[j]:
-                    around.append(np.asarray(order[starts[j]:starts[j] + sizes[j]], np.int64))
-        cand = np.sort(np.concatenate(around))
-        pts = np.asarray(xyz[cand])
-        x0, y0 = tx * tile - margin, ty * tile - margin
-        keep = (pts[:, 0] >= x0) & (pts[:, 0] <= x0 + tile + 2 * margin) & (pts[:, 1] >= y0) & (pts[:, 1] <= y0 + tile + 2 * margin)
-        pts = pts[keep]
-        kk = min(k, len(pts))
-        if kk >= 3:
-            tree = cKDTree(pts)
-            for a in range(0, len(own), BATCH):
-                idx = own[a:a + BATCH]
-                _, nb = tree.query(np.asarray(xyz[idx]), k=kk, workers=-1)
-                q = pts[nb].astype(np.float64)
-                q -= q.mean(axis=1, keepdims=True)
-                cov = np.einsum("bki,bkj->bij", q, q)
-                ev, vec = np.linalg.eigh(cov)
-                nrm = vec[:, :, 0]
-                flat = ev[:, 1] <= 1e-12 * np.maximum(ev[:, 2], 1e-30)  # neighbours on a line: no plane
-                out = np.round(nrm * 127).astype(np.int8)
-                out[flat] = 0
-                normals[idx] = out
-        done += len(own)
-        progress(int(95 * done / n_all))
+    try:
+        if workers == 1:
+            for t in tiles:
+                done += _tile(t)
+                progress(int(95 * done / n_all))
+        else:
+            with mp.get_context("fork").Pool(workers) as pool:
+                for n in pool.imap_unordered(_tile, tiles, chunksize=1):
+                    done += n
+                    progress(int(95 * done / n_all))
+    finally:
+        _STATE.clear()
     return normals
+
+
+_STATE = {}
+
+
+def _tile(t):
+    """Normals for the points of tile t (written into the shared normals file); returns how many points it has."""
+    s = _STATE
+    xyz, order, starts, sizes, normals = s["xyz"], s["order"], s["starts"], s["sizes"], s["normals"]
+    nx, ny, tile, margin, k = s["nx"], s["ny"], s["tile"], s["margin"], s["k"]
+    tx, ty = t % nx, t // nx
+    own = np.asarray(order[starts[t]:starts[t] + sizes[t]], np.int64)
+    around = [own]
+    for jy in range(max(0, ty - 1), min(ny, ty + 2)):
+        for jx in range(max(0, tx - 1), min(nx, tx + 2)):
+            j = jy * nx + jx
+            if j != t and sizes[j]:
+                around.append(np.asarray(order[starts[j]:starts[j] + sizes[j]], np.int64))
+    cand = np.sort(np.concatenate(around))
+    pts = np.asarray(xyz[cand])
+    x0, y0 = tx * tile - margin, ty * tile - margin
+    keep = (pts[:, 0] >= x0) & (pts[:, 0] <= x0 + tile + 2 * margin) & (pts[:, 1] >= y0) & (pts[:, 1] <= y0 + tile + 2 * margin)
+    pts = pts[keep]
+    kk = min(k, len(pts))
+    if kk >= 3:
+        tree = cKDTree(pts)
+        for a in range(0, len(own), BATCH):
+            idx = own[a:a + BATCH]
+            _, nb = tree.query(np.asarray(xyz[idx]), k=kk, workers=s["threads"])
+            q = pts[nb].astype(np.float64)
+            q -= q.mean(axis=1, keepdims=True)
+            cov = np.einsum("bki,bkj->bij", q, q)
+            ev, vec = np.linalg.eigh(cov)
+            nrm = vec[:, :, 0]
+            flat = ev[:, 1] <= 1e-12 * np.maximum(ev[:, 2], 1e-30)  # neighbours on a line: no plane
+            out = np.round(nrm * 127).astype(np.int8)
+            out[flat] = 0
+            normals[idx] = out
+    return len(own)
+
+
+def _laz_backend():
+    """laspy's multi-core LAZ compressor when it is installed (the output is the same LAZ), else the default."""
+    available = laspy.LazBackend.detect_available()
+    return laspy.LazBackend.LazrsParallel if laspy.LazBackend.LazrsParallel in available else None
 
 
 def _write(src, out, normals, offset):
@@ -155,7 +233,7 @@ def _write(src, out, normals, offset):
         if missing:
             new.add_extra_dims(missing)
         dims = [d for d in header.point_format.dimension_names if d not in NAMES]
-        with laspy.open(out, mode="w", header=new, do_compress=True) as w:
+        with laspy.open(out, mode="w", header=new, do_compress=True, laz_backend=_laz_backend()) as w:
             pos = offset
             for ch in r.chunk_iterator(CHUNK):
                 n = len(ch)

@@ -70,6 +70,8 @@ export interface Scan {
   sourceFiles?: { name: string; bytes: number }[];
   /** Shown densified (denser display), chosen by a master. */
   densify?: boolean;
+  /** Masters: normals being added to the ready scan in the background (shading), or queued for that. */
+  background?: { phase: 'waiting' | 'export' | 'normals' | 'rebuild'; percent: number } | null;
 }
 
 export interface Layer {

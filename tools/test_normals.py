@@ -90,6 +90,31 @@ class NormalsTest(unittest.TestCase):
             normals.MARGIN = old
         self.assertEqual(os.listdir(os.path.join(self.tmp, "out")), [])
 
+    @unittest.skipUnless(normals.CAN_FORK, "parallel workers need fork (Linux)")
+    def test_parallel_workers_give_the_same_normals_as_one(self):
+        # A wavy surface over many small tiles, so the workers share the tiles between them.
+        xy = self.rng.uniform(0, 40, (60000, 2))
+        xyz = np.column_stack([xy, np.sin(xy[:, 0] / 3) + 0.2 * np.cos(xy[:, 1] / 2)])
+        src = os.path.join(self.tmp, "w.las")
+        write_las(src, xyz)
+        one = laspy.read(normals.run([src], os.path.join(self.tmp, "one"), tile_points=2000, workers=1)[0])
+        many = laspy.read(normals.run([src], os.path.join(self.tmp, "many"), tile_points=2000, workers=4)[0])
+        for name in normals.NAMES:
+            np.testing.assert_array_equal(np.asarray(one[name]), np.asarray(many[name]))
+
+    def test_workers_follow_the_cores_and_the_free_memory(self):
+        gb = 1 << 30
+        # Plenty of memory: every core.
+        self.assertEqual(normals.pick_workers(cores=8, mem_available=64 * gb), 8)
+        self.assertEqual(normals.pick_workers(cores=32, mem_available=256 * gb), 32)
+        # Memory short: fewer workers, so the server keeps its reserve.
+        few = normals.pick_workers(cores=32, mem_available=4 * gb)
+        self.assertGreaterEqual(few, 1)
+        self.assertLessEqual(normals.RESERVE + few * normals.PER_WORKER, 4 * gb)
+        # Never less than one, even when memory is unknown or very low.
+        self.assertEqual(normals.pick_workers(cores=8, mem_available=0), 1)
+        self.assertEqual(normals.pick_workers(cores=8, mem_available=None), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

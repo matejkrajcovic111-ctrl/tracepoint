@@ -110,6 +110,33 @@ describe('point normals', () => {
     assert.deepEqual(fs.readdirSync(cfg.uploadsDir), []);
   });
 
+  it('background normals report where they are (export, normals, rebuild; others waiting) and refresh the scan at the end', async () => {
+    const a = addScan('A'), b = addScan('B');
+    const seen = [], events = [];
+    let conv;
+    conv = converter({
+      onEvent: (e) => events.push(e),
+      filterParts: async (o) => { o.onProgress?.(0.5); seen.push(['export', conv.normalsState(a.id), conv.normalsState(b.id)]); return filterParts(o); },
+      addNormals: async (o) => { o.onProgress?.(0.4); seen.push(['normals', conv.normalsState(a.id)]); return addNormals(o); },
+      run: async (o) => { o.onLine?.('[ 60%, 3s], [INDEXING: 20%, duration: 1s]'); seen.push(['rebuild', conv.normalsState(a.id)]); return run(o); },
+    });
+    assert.equal(conv.normalsState(a.id), null, 'nothing running yet');
+    await conv.resume();
+    const first = seen.filter((s) => s[1]?.phase && s[1].phase !== 'waiting');
+    assert.deepEqual(first.slice(0, 3).map((s) => s[1]), [
+      { phase: 'export', percent: 50 }, { phase: 'normals', percent: 40 }, { phase: 'rebuild', percent: 60 }]);
+    assert.deepEqual(seen[0][2], { phase: 'waiting', percent: 0 }, 'the next scan waits its turn');
+    assert.equal(conv.normalsState(a.id), null, 'done: no state left');
+    for (const id of [a.id, b.id]) assert.ok(events.some((e) => e.scanId === id && e.type === 'status'), `scan ${id} refreshed`);
+  });
+
+  it('a background normals run that is skipped (too little disk) still refreshes the scan', async () => {
+    const a = addScan('A');
+    const events = [];
+    await converter({ freeBytes: async () => 1e9, onEvent: (e) => events.push(e) }).resume();
+    assert.ok(events.some((e) => e.scanId === a.id && e.type === 'status'));
+  });
+
   it('uploads and cleanings go before the background normals', async () => {
     addScan('A');
     const id = upload();

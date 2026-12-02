@@ -239,6 +239,19 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
    * to undo); repairReencodes puts things right after a stop. Skipped when the disk is short.
    */
   async function normalsFor(job) {
+    try { await addNormalsToScan(job); } finally {
+      // However it ended (added, skipped, failed): the browsers read the scan again, which clears its progress.
+      if (liveScan(job.id)) emit(job.id, { type: 'status', status: 'ready', error: null });
+    }
+  }
+
+  /** Logs `[${tag} n%]` each 10 % of a phase (fraction 0–1), for the scan list and normalsState. */
+  const tenths = (id, tag) => {
+    let step = -1;
+    return (f) => { const pct = Math.floor(f * 10) * 10; if (pct !== step) { step = pct; log(id, `[${tag} ${pct}%]`); } };
+  };
+
+  async function addNormalsToScan(job) {
     const target = reencodeTarget(job);
     if (!target) return;
     const { dir } = target;
@@ -257,13 +270,13 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     const out = `${dir}.new`;
     try {
       await fsp.mkdir(tmp, { recursive: true });
-      const r = await filterParts({ dir, out: path.join(tmp, 'normals.las'), spec: {} });
-      const outs = await addNormals({ files: r.files, out: path.join(tmp, 'withnormals') });
+      const r = await filterParts({ dir, out: path.join(tmp, 'normals.las'), spec: {}, onProgress: tenths(job.id, 'EXPORT') });
+      const outs = await addNormals({ files: r.files, out: path.join(tmp, 'withnormals'), onProgress: tenths(job.id, 'NORMALS') });
       // The LAS parts are not needed any more: their disk goes to the conversion.
       for (const f of r.files) await fsp.rm(f, { force: true });
       await fsp.rm(out, { recursive: true, force: true });
       await fsp.mkdir(out, { recursive: true });
-      await run({ cfg, files: outs, out, onLine: () => {} });
+      await run({ cfg, files: outs, out, onLine: (l) => { if (/^\s*\[\s*\d+%/.test(l)) log(job.id, l); } });
       const meta = JSON.parse(await fsp.readFile(path.join(out, 'metadata.json'), 'utf8'));
       const info = readOctreeInfo(meta), before = readOctreeInfo(oldMeta);
       const tol = Math.max(...(oldMeta.scale || [0.001]));
@@ -278,7 +291,6 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
       const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
       say('Normals: added');
       db.prepare('UPDATE scans SET point_count = ?, converted_at = ? WHERE id = ?').run(info.points, now, job.id);
-      emit(job.id, { type: 'status', status: 'ready', error: null });
     } catch (err) {
       say(`Normals: ${err.message}`);
       await fsp.rm(out, { recursive: true, force: true }).catch(() => {});
@@ -532,6 +544,25 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     return { phase: 'converting', percent };
   }
 
+  /**
+   * Where a ready scan's background normals are: { phase: 'waiting' | 'export' | 'normals' | 'rebuild', percent }
+   * or null (none queued or running for it).
+   */
+  function normalsState(scanId) {
+    if (current?.type === 'normals' && current.id === scanId) {
+      const lines = logs.get(scanId) || [];
+      const start = lines.findLastIndex((l) => l.startsWith('Normals: adding them'));
+      let state = { phase: 'export', percent: 0 };
+      for (const l of lines.slice(start + 1)) {
+        const m = /^\[(EXPORT|NORMALS) (\d+)%\]/.exec(l) || /^\s*\[\s*(\d+)%,/.exec(l);
+        if (!m) continue;
+        state = m.length === 3 ? { phase: m[1] === 'EXPORT' ? 'export' : 'normals', percent: Number(m[2]) } : { phase: 'rebuild', percent: Number(m[1]) };
+      }
+      return state;
+    }
+    return queue.some((j) => j.type === 'normals' && j.id === scanId) ? { phase: 'waiting', percent: 0 } : null;
+  }
+
   /** Where a scan's noise cleaning is: { phase: 'waiting' | 'filtering' | 'converting', percent } or null. */
   function denoiseState(scanId) {
     if (queue.some((j) => j.scanId === scanId && j.noise)) return { phase: 'waiting', percent: 0 };
@@ -620,6 +651,7 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
     },
     denoiseState,
     classifyState,
+    normalsState,
     /** Classify scans (method: 'ground'); each is rebuilt, the version before goes to the bin. */
     /**
      * Stop the project's classification: the waiting scans are dropped; the scan in progress finishes, so its work is

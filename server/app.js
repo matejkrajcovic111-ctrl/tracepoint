@@ -382,8 +382,10 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
   app.get('/api/projects/:id/scans', wrap((req, res) => {
     const p = visibleProject(req, req.params.id);
     // Workers: the scans touching their own areas.
+    // Masters also see each scan's background work (normals being added: the scan list shows the progress).
+    const background = (s) => (req.user.role === 'master' ? { background: converter.normalsState?.(s.id) ?? null } : {});
     res.json(db.prepare('SELECT * FROM scans WHERE project_id = ? AND deleted_at IS NULL ORDER BY added_at, id')
-      .all(p.id).filter((s) => access.canReadScan(req.user, s)).map(toScan));
+      .all(p.id).filter((s) => access.canReadScan(req.user, s)).map((s) => ({ ...toScan(s), ...background(s) })));
   }));
 
   const upload = multer({
@@ -437,7 +439,8 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
 
   // Workers (scans touching their areas) get the scan without its conversion log.
   app.get('/api/scans/:id', wrap((req, res) => res.json({ ...toScan(visibleScan(req, req.params.id)),
-    ...(req.user.role === 'master' ? { log: converter.log(Number(req.params.id)) } : {}) })));
+    ...(req.user.role === 'master' ? { log: converter.log(Number(req.params.id)),
+      background: converter.normalsState?.(Number(req.params.id)) ?? null } : {}) })));
 
   // The scan's ground surface for "height above ground" (Display panel): built in the background the first time.
   app.get('/api/scans/:id/ground', wrap((req, res) => {

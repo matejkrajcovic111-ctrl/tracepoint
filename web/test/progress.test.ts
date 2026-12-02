@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtDuration, parseProgress, Rate } from '../src/progress.ts';
+import { backgroundProgress, fmtDuration, parseProgress, Rate } from '../src/progress.ts';
 
 describe('parseProgress', () => {
   it('reads total percent and stage from PotreeConverter lines', () => {
@@ -11,8 +11,19 @@ describe('parseProgress', () => {
   it('reads cleaning progress and ignores chatter', () => {
     assert.deepEqual(parseProgress('[CLEANING 42%]'), { percent: 42, stage: 'cleaning' });
     assert.deepEqual(parseProgress('[NORMALS 30%]'), { percent: 30, stage: 'normals' });
+    assert.deepEqual(parseProgress('[EXPORT 70%]'), { percent: 70, stage: 'export' });
     assert.equal(parseProgress('INFO(indexer.cpp:1699): finished indexing chunk r4206'), null);
     assert.equal(parseProgress('CPU: 89%'), null);
+  });
+});
+
+describe('backgroundProgress', () => {
+  it('turns a scan\'s background normals state into a progress like a log line', () => {
+    assert.deepEqual(backgroundProgress({ phase: 'export', percent: 30 }), { percent: 30, stage: 'export' });
+    assert.deepEqual(backgroundProgress({ phase: 'normals', percent: 40 }), { percent: 40, stage: 'normals' });
+    assert.deepEqual(backgroundProgress({ phase: 'rebuild', percent: 60 }), { percent: 60, stage: null });
+    assert.equal(backgroundProgress({ phase: 'waiting', percent: 0 }), null);
+    assert.equal(backgroundProgress(null), null);
   });
 });
 
