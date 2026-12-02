@@ -3,6 +3,33 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
+## 1.1.0 · 2026-12-02
+
+### Point cloud
+
+- **Shading** like 3Dsurvey (Point cloud panel, on by default, with a strength): a surface gets darker the more it
+  turns away from the view, so walls, kerbs and roof slopes stand out, also in RGB. It uses per-point normals.
+- **Smooth edges** (Point cloud panel, on by default): smooth edges of lines and points. Changing it reloads the
+  page; switch it off on a weak PC.
+
+### Scans
+
+- Every conversion (upload, cleaning, classification, Rebuild) first works out the points' normals; the Project panel
+  shows "normals for shading" with the progress. Without enough free disk space a scan converts as before, without
+  shading.
+- Scans from before 1.1 get their normals once, in the background, one at a time and after any other work. They stay
+  viewable; the Project panel shows "Ready · adding shading" with the progress, or "Ready · shading queued". A scan
+  is only touched with enough free disk (about 80 bytes per point plus 2 GB). `TP_NORMALS_BACKFILL=0` in the
+  settings turns this off.
+
+### Server
+
+- The normals use every core the server can spare: as many tiles at once as the free memory allows (1.5 GB is kept
+  back for the rest), with smaller tiles where a scan is dense. A 269-million-point scan took about 6 minutes on 14
+  cores.
+- The installer adds scipy for the normals.
+- Going back to 1.0.3 keeps every scan working; their normals are then ignored.
+
 ## 1.0.3 · 2026-12-02
 
 ### Point cloud

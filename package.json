@@ -1,6 +1,6 @@
 {
   "name": "tracepoint",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Team vectorization of point clouds: shared projects, work areas, CAD layers, DXF/TXT import and export.",
   "license": "AGPL-3.0-or-later",
   "repository": {

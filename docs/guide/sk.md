@@ -55,7 +55,11 @@ Ten istý sken sa do projektu nedá pridať dvakrát: keď už je v projekte ske
 Nahrávanie beží na pozadí a vidno ho v paneli Projekt s percentami, rýchlosťou a zostávajúcim časom; kliknutím
 uvidíte podrobnosti alebo ho zrušíte. **Kartu nechajte otvorenú, kým sa nahrávanie neskončí: zatvorenie alebo
 obnovenie karty ho zastaví.** Každý sken sa potom na serveri prevedie pre prehliadač, jeden po druhom (stav je v
-paneli Projekt). Kliknutím na sken uvidíte podrobnosti a záznam prevodu. Neúspešný prevod sa dá skúsiť znova; sken sa
+paneli Projekt). Kliknutím na sken uvidíte podrobnosti a záznam prevodu. Každý prevod najprv vypočíta normály bodov
+pre **Tieňovanie** (v stave „normály na tieňovanie“), čo pri veľkom skene pridá pár minút; ak to nejde (málo miesta na
+disku), sken sa prevedie bez nich. Skeny spred verzie 1.1 dostanú normály raz na pozadí, jeden po druhom a až po inej
+práci: medzitým sa dajú prezerať a panel Projekt ukazuje „Hotové · pridáva sa tieňovanie“ s priebehom alebo
+„Hotové · tieňovanie čaká“. Neúspešný prevod sa dá skúsiť znova; sken sa
 dá premenovať alebo vymazať (**⋯**). Skeny môžete pridávať kedykoľvek: v pracovných oblastiach, ktoré prekrývajú, sa
 ukážu hneď po prevode.
 
@@ -308,6 +312,11 @@ Ako vyzerá mračno, len pre vás (ukladá sa k účtu). **Obnoviť** hore vrát
     dve farby; dve posunuté kópie tej istej plochy znamenajú, že skener ušiel.
 - **Jas**: najviac zosvetlí tmavé plochy, napr. šupátka na tmavej ceste.
 - **Eye-Dome Lighting**: tieňuje hrany, aby tvary lepšie vynikli; sila a polomer.
+- **Tieňovanie**: ako v 3Dsurvey je plocha tmavšia, čím viac sa od vás odvracia, takže steny, obrubníky a sklony
+  striech vyniknú aj v RGB; **Sila** určuje, nakoľko. Predvolene zapnuté. Funguje na skenoch, ktoré majú normály; tie
+  server pridá každému skenu (pozri *Pridanie skenov*), dovtedy sa sken zobrazuje bez tieňovania.
+- **Hladké hrany**: vyhladí okraje čiar a bodov (predvolene zapnuté). Pri zmene sa stránka znova načíta; ak je
+  zobrazenie na slabom počítači pomalé, vypnite ich.
 - **Kataster → Parcely (C-KN)**: hranice a čísla parciel z katastra okolo mračien (rozsah každého skenu plus 30 m),
   azúrovou, položené na terén skenov, na orientáciu. Údaje sú od ÚGKK SR (CC BY 4.0), občas aktualizovaná kópia: nie
   je to podklad na meranie, bez vlastníkov. Predvolene vypnuté.

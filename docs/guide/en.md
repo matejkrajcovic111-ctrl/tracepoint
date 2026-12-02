@@ -58,7 +58,11 @@ the project, the dialog says which one and will not upload. Delete the old scan 
 The upload runs in the background and shows in the Project panel with percent, speed and time left; click it for
 the details or to cancel. **Keep the tab open until it ends: closing or reloading the tab stops the upload.** Each
 scan is then converted for the viewer, one after another (the status shows in the Project panel). Click a scan for
-its details and conversion log. A failed conversion can be retried; a scan can be renamed or deleted (**⋯**). You
+its details and conversion log. Each conversion first works out the points' normals for **Shading** ("normals for
+shading" in the status), which adds a few minutes to a large scan; if that is not possible (too little disk space),
+the scan converts without them. Scans from before version 1.1 get their normals once in the background, one at a
+time after any other work: they stay viewable meanwhile, and the Project panel shows "Ready · adding shading" with
+the progress or "Ready · shading queued". A failed conversion can be retried; a scan can be renamed or deleted (**⋯**). You
 can add scans at any time: they show in the work areas they overlap as soon as they are converted.
 
 ## Scan photos (masters)
@@ -310,6 +314,11 @@ How the cloud looks, for you only (kept with your account). **Reset** at the top
     two colours meet; two offset copies of a surface mean the scanner drifted.
 - **Brightness**: lifts dark surfaces most, e.g. valve covers on a dark road.
 - **Eye-Dome Lighting**: shades edges so shapes read better; strength and radius.
+- **Shading**: as in 3Dsurvey, a surface gets darker the more it turns away from you, so walls, kerbs and roof
+  slopes stand out even in RGB; **Strength** sets how much. On by default. It works on scans that have normals, which
+  the server adds to every scan (see *Adding scans*); until a scan has them it shows unshaded.
+- **Smooth edges**: smooths the edges of lines and points (on by default). Changing it reloads the page; switch it
+  off if the view gets slow on a weak PC.
 - **Cadastre → Parcels (C-KN)**: the parcel boundaries and numbers from the cadastre around the clouds (each scan's
   extent plus 30 m), in cyan, laid on the scans' ground surface, for orientation. The data is ÚGKK SR's (CC BY 4.0), an
   occasionally updated copy: not a survey basis, no owners. Off by default.
