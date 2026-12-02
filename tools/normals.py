@@ -1,0 +1,178 @@
+# Per-point normals for shading like 3Dsurvey (viewer: shaderfix.ts). Reads LAS/LAZ parts of one scan and writes each
+# part back as LAZ with the extra attributes NormalX/NormalY/NormalZ (int8, ×127), which PotreeConverter 2 keeps and
+# potree-core joins into the shader's `normal`. A normal is the direction of least spread of the point's 16 nearest
+# neighbours (plane fit); its sign is not known (the viewer uses the absolute value). Points with no plane around
+# them (fewer than 3 neighbours, or neighbours on a line) get 0, 0, 0 and are not shaded.
+#
+# Built for scans larger than memory: coordinates, tile numbers, the tile order and the normals live in files on
+# disk (numpy memmaps) next to the output; the points are worked through tile by tile, each with its neighbouring
+# tiles up to a margin, so neighbours across tile and part borders are found.
+#
+#   python normals.py --out DIR part1.las [part2.las ...]   → prints "progress N" lines, then the output paths (JSON)
+import argparse
+import copy
+import json
+import math
+import os
+import shutil
+import sys
+import tempfile
+
+import laspy
+import numpy as np
+from scipy.spatial import cKDTree
+
+NAMES = ("NormalX", "NormalY", "NormalZ")
+CHUNK = 2_000_000
+BATCH = 300_000
+
+
+def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None):
+    os.makedirs(out_dir, exist_ok=True)
+    counts, mins, maxs = [], [], []
+    for f in inputs:
+        with laspy.open(f) as r:
+            counts.append(r.header.point_count)
+            mins.append(r.header.mins)
+            maxs.append(r.header.maxs)
+    n_all = int(sum(counts))
+    lo = np.min(mins, axis=0)
+    hi = np.max(maxs, axis=0)
+    work = tempfile.mkdtemp(prefix="normals-", dir=out_dir)
+    try:
+        normals = _normals(inputs, work, n_all, lo, hi, k, tile_points, progress)
+        outs = []
+        offset = 0
+        for f, n in zip(inputs, counts):
+            out = os.path.join(out_dir, os.path.splitext(os.path.basename(f))[0] + ".laz")
+            _write(f, out, normals, offset)
+            offset += n
+            outs.append(out)
+        progress(100)
+        return outs
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress):
+    mm = lambda name, dtype, shape: np.lib.format.open_memmap(os.path.join(work, name), "w+", dtype, shape)
+    normals = mm("normals.npy", np.int8, (max(n_all, 1), 3))
+    if n_all == 0:
+        return normals
+    # Coordinates relative to the scan's minimum: float32 keeps well under a millimetre over a few kilometres.
+    xyz = mm("xyz.npy", np.float32, (n_all, 3))
+    off = 0
+    for f in inputs:
+        with laspy.open(f) as r:
+            for ch in r.chunk_iterator(CHUNK):
+                n = len(ch)
+                xyz[off:off + n, 0] = ch.x - lo[0]
+                xyz[off:off + n, 1] = ch.y - lo[1]
+                xyz[off:off + n, 2] = ch.z - lo[2]
+                off += n
+    # Square tiles in plan of about tile_points points each (on average).
+    w, d = max(hi[0] - lo[0], 1e-6), max(hi[1] - lo[1], 1e-6)
+    tile = max(math.sqrt(w * d * tile_points / n_all), 0.5)
+    nx, ny = int(w // tile) + 1, int(d // tile) + 1
+    spacing = math.sqrt(w * d / n_all)
+    margin = min(tile, max(0.2, 10 * spacing))
+    tid = mm("tile.npy", np.int32, (n_all,))
+    sizes = np.zeros(nx * ny, np.int64)
+    for a in range(0, n_all, CHUNK):
+        b = min(n_all, a + CHUNK)
+        t = (xyz[a:b, 0] // tile).astype(np.int64).clip(0, nx - 1) + nx * (xyz[a:b, 1] // tile).astype(np.int64).clip(0, ny - 1)
+        tid[a:b] = t
+        sizes += np.bincount(t, minlength=nx * ny)
+    starts = np.concatenate([[0], np.cumsum(sizes)[:-1]])
+    # Point indices grouped by tile (a counting sort, chunk by chunk; ascending within each tile).
+    order = mm("order.npy", np.int32 if n_all < 2**31 else np.int64, (n_all,))
+    pos = starts.copy()
+    for a in range(0, n_all, CHUNK):
+        b = min(n_all, a + CHUNK)
+        t = np.asarray(tid[a:b], np.int64)
+        s = np.argsort(t, kind="stable")
+        ts = t[s]
+        u, first, cnt = np.unique(ts, return_index=True, return_counts=True)
+        dest = pos[ts] + (np.arange(len(ts)) - np.repeat(first, cnt))
+        order[dest] = (np.arange(a, b))[s]
+        pos[u] += cnt
+    done = 0
+    for t in np.nonzero(sizes)[0]:
+        tx, ty = t % nx, t // nx
+        own = np.asarray(order[starts[t]:starts[t] + sizes[t]], np.int64)
+        around = [own]
+        for jy in range(max(0, ty - 1), min(ny, ty + 2)):
+            for jx in range(max(0, tx - 1), min(nx, tx + 2)):
+                j = jy * nx + jx
+                if j != t and sizes[j]:
+                    around.append(np.asarray(order[starts[j]:starts[j] + sizes[j]], np.int64))
+        cand = np.sort(np.concatenate(around))
+        pts = np.asarray(xyz[cand])
+        x0, y0 = tx * tile - margin, ty * tile - margin
+        keep = (pts[:, 0] >= x0) & (pts[:, 0] <= x0 + tile + 2 * margin) & (pts[:, 1] >= y0) & (pts[:, 1] <= y0 + tile + 2 * margin)
+        pts = pts[keep]
+        kk = min(k, len(pts))
+        if kk >= 3:
+            tree = cKDTree(pts)
+            for a in range(0, len(own), BATCH):
+                idx = own[a:a + BATCH]
+                _, nb = tree.query(np.asarray(xyz[idx]), k=kk, workers=-1)
+                q = pts[nb].astype(np.float64)
+                q -= q.mean(axis=1, keepdims=True)
+                cov = np.einsum("bki,bkj->bij", q, q)
+                ev, vec = np.linalg.eigh(cov)
+                nrm = vec[:, :, 0]
+                flat = ev[:, 1] <= 1e-12 * np.maximum(ev[:, 2], 1e-30)  # neighbours on a line: no plane
+                out = np.round(nrm * 127).astype(np.int8)
+                out[flat] = 0
+                normals[idx] = out
+        done += len(own)
+        progress(int(95 * done / n_all))
+    return normals
+
+
+def _write(src, out, normals, offset):
+    with laspy.open(src) as r:
+        header = r.header
+        have = set(header.point_format.extra_dimension_names)
+        # A copy: adding the normals to the reader's own point format would change how the source is read.
+        new = laspy.LasHeader(point_format=copy.deepcopy(header.point_format), version=header.version)
+        new.scales, new.offsets = header.scales, header.offsets
+        for v in header.vlrs:
+            if not isinstance(v, laspy.vlrs.known.ExtraBytesVlr):
+                new.vlrs.append(v)
+        missing = [laspy.ExtraBytesParams(name=n, type=np.int8) for n in NAMES if n not in have]
+        if missing:
+            new.add_extra_dims(missing)
+        dims = [d for d in header.point_format.dimension_names if d not in NAMES]
+        with laspy.open(out, mode="w", header=new, do_compress=True) as w:
+            pos = offset
+            for ch in r.chunk_iterator(CHUNK):
+                n = len(ch)
+                rec = laspy.ScaleAwarePointRecord.zeros(n, header=new)
+                for d in dims:
+                    rec[d] = ch[d]
+                for i, name in enumerate(NAMES):
+                    rec[name] = normals[pos:pos + n, i]
+                w.write_points(rec)
+                pos += n
+
+
+def main():
+    p = argparse.ArgumentParser(description="Per-point normals (NormalX/Y/Z extra bytes) for LAS/LAZ parts of one scan.")
+    p.add_argument("--out", required=True)
+    p.add_argument("inputs", nargs="+")
+    a = p.parse_args()
+    last = [-1]
+
+    def say(pct):
+        if pct != last[0]:
+            last[0] = pct
+            print(f"progress {pct}", flush=True)
+
+    outs = run(a.inputs, a.out, progress=say)
+    print(json.dumps(outs), flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
