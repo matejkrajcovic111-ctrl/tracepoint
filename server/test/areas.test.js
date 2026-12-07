@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import WebSocket from 'ws';
 import { client, lasBytes, startInstance, teamProject, waitFor, writeTinyOctree } from './helpers.js';
 
 // The tiny scan: 30 points at x = -487500 … -487471 (1 m apart), y = -1212690, z = 255.
@@ -150,6 +151,20 @@ describe('work areas', () => {
     await waitFor(() => inst.events.slice(before).some((e) => e.type === 'area-status' && e.areaId === north), 3000);
     assert.deepEqual((await t.jano.get(`/api/projects/${pid()}/scans`)).data.map((s) => s.id).sort(), [scanId, second].sort());
     assert.equal((await t.master.post(`/api/areas/${north}/rebuild`, {})).status, 404);
+  });
+
+  it("restoring a scan from the bin tells the worker of an area it touches (area-changed)", async () => {
+    assert.equal((await t.master.del(`/api/scans/${scanId}`)).status, 200);
+    const item = (await t.master.get('/api/trash')).data.items.find((i) => i.kind === 'scan' && i.scanId === scanId);
+    const ws = new WebSocket(`${inst.base.replace('http', 'ws')}/ws`, { headers: { cookie: t.jano.cookie } });
+    const got = [];
+    ws.on('message', (d) => got.push(JSON.parse(String(d))));
+    await new Promise((ok, no) => { ws.once('open', ok); ws.once('error', no); });
+    try {
+      assert.equal((await t.master.post(`/api/trash/${item.id}/restore`, {})).status, 200);
+      await waitFor(() => got.some((m) => m.type === 'area-changed' && m.areaId === north), 2000);
+    } finally { ws.close(); }
+    assert.deepEqual((await t.jano.get(`/api/projects/${pid()}/scans`)).data.map((s) => s.id).includes(scanId), true);
   });
 
   it('reassigning makes the new worker a project member; renaming and recolouring', async () => {
