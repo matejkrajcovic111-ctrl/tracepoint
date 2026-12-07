@@ -1,12 +1,12 @@
 // Cadastre parcels (C-KN) in the 3D view, for orientation (Display → Parcels): the server's parcels near the project's
-// scans, flat at the site's ground level (parcels.ts flatHeight: exact x and y, one height) and drawn over the
+// scans, each corner on the ground and straight between corners (parcels.ts: exact x and y) and drawn over the
 // cloud as thin lines, with the parcel numbers where a parcel is big enough on screen. Credit line "© ÚGKK SR" while on.
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { api, type Parcel } from '../api';
 import { t } from '../i18n';
-import { flatHeight, labelPoint, makeHeight, parcelSegments } from './parcels';
+import { labelPoint, makeHeight, parcelSegments } from './parcels';
 import type { PointView } from './pointview';
 
 type V3 = [number, number, number];
@@ -97,10 +97,10 @@ export class ParcelLayer {
     const o = this.view.origin ?? [0, 0, 0];
     const grids = this.view.readyGroundGrids();
     this.groundsDrawn = grids.length;
-    // Flat (owner's choice): one height for all, the site's ground level; straight edges, nothing added on them.
-    const z = flatHeight(this.parcels, o, makeHeight(grids, this.view.lowestSceneZ() ?? 0));
+    // Each corner on the ground, straight between corners: follows the slope without the bumps.
+    const zAt = makeHeight(grids, this.view.lowestSceneZ() ?? 0);
     const g = new LineSegmentsGeometry();
-    g.setPositions(parcelSegments(this.parcels, o, () => z, Infinity));
+    g.setPositions(parcelSegments(this.parcels, o, zAt));
     this.lines = new LineSegments2(g, this.mat);
     this.lines.renderOrder = 1;
     this.lines.frustumCulled = false;
@@ -114,7 +114,7 @@ export class ParcelLayer {
       el.className = 'parcel-label';
       el.textContent = p.label;
       el.style.display = 'none';
-      const lz = z + o[2];
+      const lz = zAt(at[0] - o[0], at[1] - o[1]) + o[2];
       this.labels.push({ p: [at[0], at[1], lz], el, box: p.box });
     }
   }

@@ -69,8 +69,12 @@ export function makeHeight(grids: GroundGrid[], fallback: number): (x: number, y
   };
 }
 
-/** Line pieces (pairs of ends, scene coordinates relative to `origin`) of every ring of the parcels, on the ground. */
-export function parcelSegments(parcels: { rings: XY[][] }[], origin: readonly number[], zAt: (x: number, y: number) => number, step = STEP): Float32Array {
+/**
+ * Line pieces (pairs of ends, scene coordinates relative to `origin`) of every ring of the parcels: each cadastre corner
+ * on the ground, straight between corners (owner: following the slope, but not every bump of the scanned ground, which
+ * looked jagged). `step` adds points along the edges.
+ */
+export function parcelSegments(parcels: { rings: XY[][] }[], origin: readonly number[], zAt: (x: number, y: number) => number, step = Infinity): Float32Array {
   const out: number[] = [];
   for (const p of parcels) for (const ring of p.rings) {
     const pts = densifyRing(ring, step).map(([x, y]) => [x - origin[0], y - origin[1]] as XY);
@@ -128,17 +132,4 @@ export function labelPoint(p: { rings: XY[][]; point: XY; box: [number, number, 
     if (hit) return hit;
   }
   return p.point;
-}
-
-/**
- * One height for all parcels (owner: flat, not following the terrain): the median ground height (zAt, scene
- * coordinates) at their corners, so the flat outlines sit at the level of the site and the drawing.
- */
-export function flatHeight(parcels: { rings: XY[][] }[], origin: readonly number[], zAt: (x: number, y: number) => number): number {
-  const zs: number[] = [];
-  for (const p of parcels) for (const ring of p.rings) for (const [x, y] of ring) zs.push(zAt(x - origin[0], y - origin[1]));
-  if (!zs.length) return 0;
-  zs.sort((a, b) => a - b);
-  const m = zs.length >> 1;
-  return zs.length % 2 ? zs[m] : (zs[m - 1] + zs[m]) / 2;
 }

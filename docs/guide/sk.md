@@ -320,7 +320,7 @@ Ako vyzerá mračno, len pre vás (ukladá sa k účtu). **Obnoviť** hore vrát
 - **Hladké hrany**: vyhladí okraje čiar a bodov (predvolene zapnuté). Pri zmene sa stránka znova načíta; ak je
   zobrazenie na slabom počítači pomalé, vypnite ich.
 - **Kataster → Parcely (C-KN)**: hranice a čísla parciel z katastra okolo mračien (rozsah každého skenu plus zvolený **Dosah**: 30, 100, 250 alebo 500 m, predvolene 100),
-  azúrovou, rovno vo výške terénu lokality a nad mračnom, na orientáciu. Údaje sú od ÚGKK SR (CC BY 4.0), občas aktualizovaná kópia: nie
+  azúrovou, od rohu k rohu po teréne a nad mračnom, na orientáciu. Údaje sú od ÚGKK SR (CC BY 4.0), občas aktualizovaná kópia: nie
   je to podklad na meranie, bez vlastníkov. Predvolene vypnuté.
 - **Pozadie**: Čierne, Tmavosivé, Sivé, Biele (jednofarebné pozadie zachová skutočné farby bodov: vyberte to, na
   ktorom body vyniknú najlepšie), tmavý **Prechod** hore svetlejší, alebo **Podľa témy** (svetlá / tmavá).
