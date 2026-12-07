@@ -33,7 +33,8 @@ import { getLang, setLang, t, type Key } from './i18n';
 import { connectLive } from './live';
 import { contextMenu, menuBar, type Menu, type MenuItem } from './menu';
 import { moveToolbar, normalizeToolbars, toggleToolbar } from './toolbarstate';
-import { columnOf, defaultColumns, isLegacyLayout } from './docklayout';
+import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey } from './docklayout';
+import { classicUi, setClassicUi } from './uimode';
 import { clearPref, getPref, setPref } from './prefs';
 import { DisplayPanel } from './panels/display';
 import { PropertiesPanel } from './panels/properties';
@@ -176,6 +177,9 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { name: 'intersection', alias: 'IN', icon: IntersectionIcon },
   ];
   const isMaster = user.role === 'master';
+  /** The classic interface (View menu): today's layout and looks, unchanged (uimode.ts). */
+  const classic = classicUi();
+  const layoutPref = layoutPrefKey(classic);
   const panels = PANELS.filter((p) => isMaster || !MASTER_PANELS.has(p.id));
   let blocks: AreaBlocks | null = null;
   /** Keep or remove the points inside the clipping box (master, Point cloud menu). */
@@ -361,6 +365,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       { label: 'English', checked: () => getLang() === 'en', action: () => { setLang('en'); location.reload(); } },
       { label: 'Slovensky', checked: () => getLang() === 'sk', action: () => { setLang('sk'); location.reload(); } },
       { separator: true, label: '' },
+      { label: t('view.classic'), checked: () => classic, action: () => void setClassicUi(!classic) },
       { label: t('view.toolbars'), submenu: () => toolbarItems() },
       { label: t('view.windows'), submenu: () => [
         ...panels.map((p) => ({ label: t(p.title), master: MASTER_PANELS.has(p.id), checked: () => !!dock.getPanel(p.id), keepOpen: true, action: () => togglePanel(p.id) })),
@@ -417,7 +422,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   });
   const saveLayout = () => {
     const layout = dock.toJSON();
-    setPref('layout', { version: LAYOUT_VERSION, layout });
+    setPref(layoutPref, { version: LAYOUT_VERSION, layout });
     try { localStorage.setItem(layoutKey, JSON.stringify(layout)); } catch { /* storage full or blocked */ }
   };
   root.replaceChildren(h('div', { class: 'workspace' },
@@ -455,15 +460,15 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   });
 
   const SIDE_WIDTH = 300;
-  const layoutKey = `tp-layout-v${LAYOUT_VERSION}-${user.id}`;
+  const layoutKey = `tp-layout-v${LAYOUT_VERSION}-${user.id}${classic ? '' : '-simple'}`;
   const titleOf = (id: string) => t(PANELS.find((p) => p.id === id)!.title);
   /** Add a panel where it belongs: into an open panel of its default group, else as a new group in its column. */
   const placePanel = (id: string, inactive = false) => {
-    const home = columnOf(id, isMaster);
+    const home = columnOf(id, isMaster, classic);
     if (!home) return;
     const mate = home.group.map((x) => dock.getPanel(x)).find(Boolean);
     if (mate) { dock.addPanel({ id, component: id, title: titleOf(id), inactive, position: { referencePanel: mate.id, direction: 'within' } }); return; }
-    const column = defaultColumns(isMaster)[home.side];
+    const column = defaultColumns(isMaster, classic)[home.side];
     // The nearest open panel of the same column (above or below this group), else beside the 3D view.
     const gi = column.findIndex((g) => g.includes(id));
     const above = column.slice(0, gi).reverse().flat().map((x) => dock.getPanel(x)).find(Boolean);
@@ -478,12 +483,13 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const defaultLayout = () => {
     dock.clear();
     dock.addPanel({ id: 'viewport', component: 'viewport', title: t('panel.viewport'), renderer: 'always' });
-    dock.addPanel({ id: 'command', component: 'command', title: t('panel.command'), position: { referencePanel: 'viewport', direction: 'below' }, initialHeight: 110 });
+    dock.addPanel({ id: 'command', component: 'command', title: t('panel.command'), position: { referencePanel: 'viewport', direction: 'below' }, initialHeight: classic ? 110 : 58 });
     const vp = dock.getPanel('viewport');
     if (vp) vp.group.header.hidden = true; // the 3D view is the canvas, not a tab
-    const cols = defaultColumns(isMaster);
+    const cols = defaultColumns(isMaster, classic);
+    const closed = closedAtStart(classic);
     for (const side of ['left', 'right'] as const) {
-      for (const g of cols[side]) g.forEach((id, k) => placePanel(id, k > 0));
+      for (const g of cols[side]) g.filter((id) => !closed.includes(id)).forEach((id, k) => placePanel(id, k > 0));
     }
     // Column widths once both columns exist (adding the second one takes its room from its neighbours).
     for (const side of ['left', 'right'] as const) dock.getPanel(cols[side].flat().find((id) => dock.getPanel(id)) ?? '')?.group.api.setSize({ width: SIDE_WIDTH });
@@ -493,7 +499,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const restore = () => {
     try {
       // The layout follows the user (prefs.ts); a layout saved only in this browser is used once and moved over.
-      const pref = getPref<{ version: number; layout: unknown }>('layout');
+      const pref = getPref<{ version: number; layout: unknown }>(layoutPref);
       let layout = pref?.version === LAYOUT_VERSION ? pref.layout : null;
       if (!layout) {
         const local = localStorage.getItem(layoutKey);
@@ -515,7 +521,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   if (!restore()) { defaultLayout(); saveLayout(); }
   dock.onDidLayoutChange(() => saveLayout());
   const resetLayout = () => {
-    clearPref('layout');
+    clearPref(layoutPref);
     try { localStorage.removeItem(layoutKey); } catch { /* ignore */ }
     defaultLayout();
     saveLayout();

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { columnOf, defaultColumns, isLegacyLayout } from '../src/docklayout.ts';
+import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey } from '../src/docklayout.ts';
 
 describe('docked layout', () => {
   it('a saved layout with floating boxes (from before docking), or without the 3D view, is replaced', () => {
@@ -24,5 +24,27 @@ describe('docked layout', () => {
     assert.deepEqual(columnOf('areas', true), { side: 'left', group: ['layers', 'areas'] });
     assert.deepEqual(columnOf('tool', false), { side: 'right', group: ['display', 'cad', 'tool'] });
     assert.equal(columnOf('viewport', true), null);
+  });
+});
+
+describe('docked layout, the simpler interface', () => {
+  it('masters: Project over Layers | Areas; Properties | Tool, with Point cloud | CAD below (closed at the start)', () => {
+    assert.deepEqual(defaultColumns(true, false), {
+      left: [['project'], ['layers', 'areas']],
+      right: [['properties', 'tool'], ['display', 'cad']],
+    });
+    assert.deepEqual(closedAtStart(false), ['display', 'cad']);
+  });
+  it('workers: Layers alone on the left', () => {
+    assert.deepEqual(defaultColumns(false, false).left, [['layers']]);
+  });
+  it('Point cloud reopens under Properties', () => {
+    assert.deepEqual(columnOf('display', true, false), { side: 'right', group: ['display', 'cad'] });
+  });
+  it('classic: all panels open as today, and the classic layout is the one saved until now', () => {
+    assert.deepEqual(closedAtStart(true), []);
+    assert.deepEqual(defaultColumns(true, true), defaultColumns(true));
+    assert.equal(layoutPrefKey(true), 'layout');
+    assert.equal(layoutPrefKey(false), 'layout-simple');
   });
 });
