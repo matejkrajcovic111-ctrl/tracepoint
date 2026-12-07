@@ -8,7 +8,7 @@ import { STREET_VIEW_MAX_HEIGHT, streetViewAllowed } from './viewer/groundlookup
 import { MAPS_SVG, PEGMAN_SVG, SPOTS_SVG } from './googleicons';
 import {
   AreaIcon, AreasHiddenIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
-  LineIcon, MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon, VertexPointsIcon,
+  MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon, VertexPointsIcon,
 } from './cadicons';
 import { polygonCleaner } from './polycleanui';
 import { deletionsController, type CleanBody } from './deletionsui';
@@ -171,7 +171,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   let cadRenderer: CadRenderer | null = null;
   const draw = (name: ToolName) => (controller ? controller.start(name) : toast(t('cad.noView'), 'error'));
   const DRAW_TOOLS: { name: ToolName; alias: string; icon: Parameters<typeof icon>[0] }[] = [
-    { name: 'point', alias: 'PO', icon: PointIcon }, { name: 'line', alias: 'L', icon: LineIcon },
+    { name: 'point', alias: 'PO', icon: PointIcon },
     { name: 'polyline', alias: 'PL / 3P', icon: PolylineIcon }, { name: 'circle', alias: 'CI', icon: CircleIcon },
     { name: 'vertexpoints', alias: 'BV', icon: VertexPointsIcon },
   ];

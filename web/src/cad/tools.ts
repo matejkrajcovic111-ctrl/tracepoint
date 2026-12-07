@@ -2,13 +2,20 @@
 // tested with node --test. Coordinates are real (national grid) values.
 
 export type V3 = [number, number, number];
-/** vertexpoints: click lines/polylines to put points on their vertices (the controller handles its clicks).
+/**
+ * vertexpoints: click lines/polylines to put points on their vertices; intersection: click two lines, a point where
+ * they cross (the controller handles both tools' clicks). There is no Line tool: Polyline draws lines.
  */
-export type ToolName = 'point' | 'line' | 'polyline' | 'circle' | 'vertexpoints';
+export const TOOL_NAMES = ['point', 'polyline', 'circle', 'vertexpoints', 'intersection'] as const;
+export type ToolName = typeof TOOL_NAMES[number];
+
+/** The code (Tool settings) a new point gets: only single points (Point, Intersection), never vertex points. */
+export function codeFor(tool: ToolName, code: string): string | undefined {
+  return code && (tool === 'point' || tool === 'intersection') ? code : undefined;
+}
 
 export type Commit =
   | { type: 'point'; geometry: { p: V3 } }
-  | { type: 'line'; geometry: { a: V3; b: V3 } }
   | { type: 'polyline'; geometry: { v: V3[]; closed: boolean } }
   | { type: 'circle'; geometry: { c: V3; r: number } };
 
@@ -31,13 +38,6 @@ export class DrawTool {
     switch (this.name) {
       case 'point':
         return [{ type: 'point', geometry: { p } }];
-      case 'line': {
-        const a = this.pts[0];
-        if (!a) { this.pts = [p]; return []; }
-        if (same(a, p)) return [];
-        this.pts = [p];
-        return [{ type: 'line', geometry: { a, b: p } }];
-      }
       case 'polyline': {
         const last = this.pts[this.pts.length - 1];
         if (!last || !same(last, p)) this.pts.push(p);
@@ -52,6 +52,7 @@ export class DrawTool {
         return [{ type: 'circle', geometry: { c, r } }];
       }
       case 'vertexpoints':
+      case 'intersection':
         return [];
     }
   }
@@ -94,6 +95,7 @@ export class DrawTool {
   prompt(): string {
     if (this.name === 'point') return 'cad.prompt.point';
     if (this.name === 'vertexpoints') return 'cad.prompt.pickLinework';
+    if (this.name === 'intersection') return this.pts.length ? 'cad.intersectSecond' : 'cad.intersectFirst';
     if (this.name === 'circle') return this.pts.length ? 'cad.prompt.radius' : 'cad.prompt.center';
     return this.pts.length ? 'cad.prompt.next' : 'cad.prompt.first';
   }

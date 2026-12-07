@@ -157,7 +157,6 @@ funguje ako `Enter`, `Esc` ruší, `Backspace` v lomenej čiare zmaže posledný
 | Príkaz | |
 |---|---|
 | `PO` | bod s kódom (618, 527, …) |
-| `L` | úsečka (úseky za sebou ako LINE v AutoCADe) |
 | `PL` alebo `3P` | 3D lomená čiara; `Enter` ukončí, `C` uzavrie |
 | `CI` | kružnica: stred, potom polomer |
 | `BV` | body do vrcholov existujúcich čiar a lomených čiar |
@@ -165,7 +164,7 @@ funguje ako `Enter`, `Esc` ruší, `Backspace` v lomenej čiare zmaže posledný
 
 Panel **Nástroj** ukazuje aktívny nástroj. Pri bodoch drží **Kód bodu**: každý bod dostane ďalšie z vašich čísel
 (váš blok: 10001…, 20001…) a tento kód; kód ostáva pre ďalšie body. So zaškrtnutým **Body vo vrcholoch** dostane bod
-aj každý vrchol novej úsečky alebo lomenej čiary.
+aj každý vrchol novej lomenej čiary (s číslom, bez kódu: kód majú len jednotlivé body).
 
 ## Prichytávanie a pomôcky
 

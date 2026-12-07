@@ -29,11 +29,6 @@ export const PointIcon: IconNode = [
   ['circle', { cx: '12', cy: '12', r: '3.4', class: 'ic-node', 'stroke-width': '1' }],
 ];
 
-export const LineIcon: IconNode = [
-  ['path', { d: 'M5 19L19 5', class: 'ic-geo', ...W, 'stroke-width': '2' }],
-  node(5, 19), node(19, 5),
-];
-
 export const PolylineIcon: IconNode = [
   ['path', { d: 'M3.5 18.5L9 7l6 10 5.5-11.5', class: 'ic-geo', ...W, 'stroke-width': '2' }],
   node(3.5, 18.5, 4), node(9, 7, 4), node(15, 17, 4), node(20.5, 5.5, 4),

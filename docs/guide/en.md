@@ -160,7 +160,6 @@ Type a command in the command line and press `Enter`, or use the **Draw** menu o
 | Command | |
 |---|---|
 | `PO` | point with a code (618, 527, …) |
-| `L` | line (segments chained, like AutoCAD LINE) |
 | `PL` or `3P` | 3D polyline; `Enter` finishes, `C` closes |
 | `CI` | circle: centre, then radius |
 | `BV` | points on the vertices of existing lines and polylines |
@@ -168,7 +167,8 @@ Type a command in the command line and press `Enter`, or use the **Draw** menu o
 
 The **Tool** panel shows the active tool. For points it holds the **Point code**: each point gets the next of your
 own numbers (your block: 10001…, 20001…) and this code, and the code stays for the next points. With **Points at
-vertices** ticked, every vertex of a new line or polyline also gets a point.
+vertices** ticked, every vertex of a new polyline also gets a point (numbered, without a code: codes are for single
+points only).
 
 ## Snapping and drawing aids
 

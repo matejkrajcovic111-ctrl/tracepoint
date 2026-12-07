@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DrawTool, snapToVertices, type V3 } from '../src/cad/tools.ts';
+import { codeFor, DrawTool, snapToVertices, TOOL_NAMES, type V3 } from '../src/cad/tools.ts';
 
 const A: V3 = [0, 0, 5]; const B: V3 = [3, 4, 9]; const C: V3 = [6, 0, 7];
 
@@ -13,16 +13,16 @@ describe('drawing tools', () => {
     assert.equal(t.cancel(), 'exit');
   });
 
-  it('line: segments chained like AutoCAD LINE', () => {
-    const t = new DrawTool('line');
-    assert.equal(t.prompt(), 'cad.prompt.first');
-    assert.deepEqual(t.click(A), []);
-    assert.equal(t.prompt(), 'cad.prompt.next');
-    assert.deepEqual(t.click(B), [{ type: 'line', geometry: { a: A, b: B } }]);
-    assert.deepEqual(t.click(C), [{ type: 'line', geometry: { a: B, b: C } }]);
-    assert.deepEqual(t.preview([1, 1, 1]).lines, [[C, [1, 1, 1]]]);
-    assert.deepEqual(t.finish(), []);
-    assert.equal(t.prompt(), 'cad.prompt.first');
+  it('there is no Line tool (Polyline draws lines)', () => {
+    assert.deepEqual([...TOOL_NAMES], ['point', 'polyline', 'circle', 'vertexpoints', 'intersection']);
+  });
+
+  it('the code goes only to single points: Point and Intersection', () => {
+    assert.equal(codeFor('point', '618'), '618');
+    assert.equal(codeFor('intersection', '618'), '618');
+    assert.equal(codeFor('polyline', '618'), undefined);
+    assert.equal(codeFor('vertexpoints', '618'), undefined);
+    assert.equal(codeFor('point', ''), undefined);
   });
 
   it('polyline: collects vertices, Backspace drops the last, finish commits', () => {
@@ -60,9 +60,9 @@ describe('drawing tools', () => {
     const c = new DrawTool('circle');
     c.click(A);
     assert.deepEqual(c.click([0, 0, 99]), []);
-    const l = new DrawTool('line');
-    l.click(A);
-    assert.deepEqual(l.click(A), []);
+    const l = new DrawTool('polyline');
+    l.click(A); l.click(A);
+    assert.deepEqual(l.pending, [A]);
   });
 
   it('Esc drops what is pending first, then leaves the tool', () => {

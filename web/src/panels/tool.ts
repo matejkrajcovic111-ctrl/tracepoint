@@ -35,10 +35,9 @@ export class ToolPanel {
   setTool(name: ToolName | null) {
     this.tool = name;
     this.toolName.textContent = name ? t(TOOL_KEYS[name]) : t('toolpanel.none');
-    const lines = name === 'line' || name === 'polyline';
-    this.vertexOption.hidden = !lines;
-    // The code box is in use whenever points are made.
-    this.element.classList.toggle('point-tool', name === 'point' || name === 'vertexpoints' || (lines && this.atVertices.checked));
+    this.vertexOption.hidden = name !== 'polyline';
+    // The code box only for tools that make single points (codeFor); vertex points get no code.
+    this.element.classList.toggle('point-tool', name === 'point' || name === 'intersection');
   }
 
   /** A point was saved with this number. */

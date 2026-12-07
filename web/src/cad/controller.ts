@@ -23,18 +23,18 @@ import { t, type Key } from '../i18n';
 import type { PointView } from '../viewer/pointview';
 import type { CadModel } from './model';
 import { segmentsOf, type CadRenderer } from './render';
-import { DrawTool, type Commit, type ToolName } from './tools';
+import { codeFor, DrawTool, type Commit, type ToolName } from './tools';
 import { nextNumbers, pickLinework, vertexPoints, type Linework } from './vertexpoints';
 import { COMMAND_ALIASES, commandLabel, makeCommand, type Command, type CommandName, type Step } from './commands';
 
 export const TOOL_KEYS: Record<ToolName, Key> = {
-  point: 'cad.tool.point', line: 'cad.tool.line', polyline: 'cad.tool.polyline', circle: 'cad.tool.circle',
-  vertexpoints: 'cad.tool.vertexpoints',
+  point: 'cad.tool.point', polyline: 'cad.tool.polyline', circle: 'cad.tool.circle',
+  vertexpoints: 'cad.tool.vertexpoints', intersection: 'cad.tool.intersection',
 };
 
 const ALIASES: Record<string, ToolName | 'area' | 'undo' | 'redo'> = {
-  PO: 'point', POINT: 'point', L: 'line', LINE: 'line', PL: 'polyline', PLINE: 'polyline', '3P': 'polyline', '3DPOLY': 'polyline',
-  CI: 'circle', CIRCLE: 'circle', BV: 'vertexpoints', AREA: 'area', U: 'undo', UNDO: 'undo', REDO: 'redo',
+  PO: 'point', POINT: 'point', PL: 'polyline', PLINE: 'polyline', '3P': 'polyline', '3DPOLY': 'polyline',
+  CI: 'circle', CIRCLE: 'circle', BV: 'vertexpoints', IN: 'intersection', INTERSECT: 'intersection', AREA: 'area', U: 'undo', UNDO: 'undo', REDO: 'redo',
 };
 
 export interface CadUi {
@@ -461,14 +461,13 @@ export class CadController {
   /** "Points at vertices": the points of the object being drawn, with the numbers they will get. */
   private showPendingPoints() {
     const tool = this.tool;
-    if (!tool || (tool.name !== 'polyline' && tool.name !== 'line') || !this.ui.vertexPoints() || !tool.pending.length) {
+    if (!tool || tool.name !== 'polyline' || !this.ui.vertexPoints() || !tool.pending.length) {
       this.renderer.setPending([]);
       return;
     }
     const pts = vertexPoints(tool.pending as V3[], this.knownPoints());
     const nums = nextNumbers(this.model.entities.values(), this.ui.userId, pts.length);
-    const code = this.ui.pointCode();
-    this.renderer.setPending(pts.map((p, i) => ({ p, props: { ...(nums[i] != null ? { number: nums[i]! } : {}), ...(code ? { code } : {}) } })));
+    this.renderer.setPending(pts.map((p, i) => ({ p, props: nums[i] != null ? { number: nums[i]! } : {} })));
   }
 
   private updatePreview() {
@@ -604,7 +603,7 @@ export class CadController {
     if (this.selected.size > 1 || this.cmd) { this.say(`${t('cad.selected')}: ${this.selected.size}`); return; }
     const e = this.model.entities.get([...this.selected][0]);
     if (!e) return;
-    const what = e.type === 'point' ? `${t('cad.tool.point')} ${e.props.number ?? ''}${e.props.code ? ` / ${e.props.code}` : ''}` : t(TOOL_KEYS[e.type as ToolName]);
+    const what = e.type === 'point' ? `${t('cad.tool.point')} ${e.props.number ?? ''}${e.props.code ? ` / ${e.props.code}` : ''}` : t(`cad.tool.${e.type}` as Key);
     this.say(`${t('cad.selected')}: ${what} · ${t('cad.selectHint')}`);
   }
 
@@ -792,15 +791,16 @@ export class CadController {
 
   private commit(list: Commit[]) {
     for (const c of list) {
-      const vertices = c.type === 'polyline' ? c.geometry.v : c.type === 'line' ? [c.geometry.a, c.geometry.b] : null;
+      const vertices = c.type === 'polyline' ? c.geometry.v : null;
       if (vertices && this.ui.vertexPoints()) {
         // The object and points on its vertices in one go (one undo step).
         const pts = vertexPoints(vertices, this.knownPoints());
-        this.model.createMany([{ type: c.type, geometry: c.geometry }, ...this.pointItems(pts)])
+        this.model.createMany([{ type: c.type, geometry: c.geometry }, ...this.pointItems(pts, undefined)])
           .then((made) => this.saidPoints(made.filter((e) => e.type === 'point')), (err) => this.fail(err));
         continue;
       }
-      const props = c.type === 'point' ? { code: this.ui.pointCode() } : undefined;
+      const code = c.type === 'point' ? codeFor(this.tool?.name ?? 'point', this.ui.pointCode()) : undefined;
+      const props = code ? { code } : undefined;
       this.model.create(c.type, c.geometry, props).then((e) => this.saidPoints([e]), (err) => this.fail(err));
     }
   }
@@ -813,16 +813,16 @@ export class CadController {
     const g = hit.geometry;
     const pts = vertexPoints(hit.type === 'line' ? [g.a!, g.b!] : g.v!, this.knownPoints());
     if (!pts.length) { this.say(t('cad.vertexPointsDone')); return; }
-    this.model.createMany(this.pointItems(pts)).then((made) => this.saidPoints(made), (err) => this.fail(err));
+    this.model.createMany(this.pointItems(pts, undefined)).then((made) => this.saidPoints(made), (err) => this.fail(err));
   }
 
   private knownPoints(): V3[] {
     return [...this.model.entities.values()].filter((e) => e.type === 'point' && e.geometry.p).map((e) => e.geometry.p!);
   }
 
-  private pointItems(pts: V3[]) {
-    const code = this.ui.pointCode();
-    return pts.map((p) => ({ type: 'point' as const, geometry: { p }, props: { code } }));
+  /** New points; `code` only for single points (codeFor), never for vertex points. */
+  private pointItems(pts: V3[], code: string | undefined) {
+    return pts.map((p) => ({ type: 'point' as const, geometry: { p }, props: code ? { code } : {} }));
   }
 
   private saidPoints(points: { type: string; props: { number?: number; code?: string } }[]) {
