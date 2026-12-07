@@ -35,6 +35,7 @@ import { contextMenu, menuBar, type Menu, type MenuItem } from './menu';
 import { moveToolbar, normalizeToolbars, toggleToolbar } from './toolbarstate';
 import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey } from './docklayout';
 import { classicUi, setClassicUi } from './uimode';
+import { startTour } from './tour';
 import { clearPref, getPref, setPref } from './prefs';
 import { DisplayPanel } from './panels/display';
 import { PropertiesPanel } from './panels/properties';
@@ -371,6 +372,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       { label: 'Slovensky', checked: () => getLang() === 'sk', action: () => { setLang('sk'); location.reload(); } },
       { separator: true, label: '' },
       { label: t('view.classic'), checked: () => classic, action: () => void setClassicUi(!classic) },
+      ...(classic ? [] : [{ label: t('view.tour'), action: () => startTour() }]),
       { label: t('view.toolbars'), submenu: () => toolbarItems() },
       { label: t('view.windows'), submenu: () => [
         ...panels.map((p) => ({ label: t(p.title), master: MASTER_PANELS.has(p.id), checked: () => !!dock.getPanel(p.id), keepOpen: true, action: () => togglePanel(p.id) })),
@@ -531,6 +533,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   };
   if (!restore()) { defaultLayout(); saveLayout(); }
   compactCommand();
+  // The first time in the simpler interface: a short tour (View → Show the tour again replays it).
+  if (!classic && !getPref<boolean>('tour-done')) setTimeout(() => startTour(), 1200);
   dock.onDidLayoutChange(() => saveLayout());
   const resetLayout = () => {
     clearPref(layoutPref);

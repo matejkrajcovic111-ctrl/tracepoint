@@ -660,3 +660,10 @@ svg .ic-solid { fill: currentColor; }
 /* Simpler interface: Properties with nothing selected. */
 .props-tips { margin: 4px 12px 10px 28px; padding: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
 .props-sub { margin: 0 12px 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim); }
+/* First-run tour (simpler interface). */
+.tour-ring { position: fixed; z-index: 900; border: 2px solid var(--accent); border-radius: 6px; pointer-events: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); transition: all 0.2s ease; }
+.tour-card { position: fixed; z-index: 901; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.tour-card h3 { margin: 2px 0 6px; font-size: 15px; }
+.tour-card p { margin: 0 0 10px; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim); }
+.tour-step { font-size: 11px; color: var(--text-dim); }
+.tour-actions { display: flex; justify-content: flex-end; gap: 8px; }
