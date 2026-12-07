@@ -33,7 +33,7 @@ import { getLang, setLang, t, type Key } from './i18n';
 import { connectLive } from './live';
 import { contextMenu, menuBar, type Menu, type MenuItem } from './menu';
 import { moveToolbar, normalizeToolbars, toggleToolbar } from './toolbarstate';
-import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey } from './docklayout';
+import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey, toolbarPrefKey } from './docklayout';
 import { classicUi, setClassicUi } from './uimode';
 import { startTour } from './tour';
 import { clearPref, getPref, setPref } from './prefs';
@@ -181,6 +181,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   /** The classic interface (View menu): today's layout and looks, unchanged (uimode.ts). */
   const classic = classicUi();
   const layoutPref = layoutPrefKey(classic);
+  const toolbarPref = toolbarPrefKey(classic);
   const panels = PANELS.filter((p) => isMaster || !MASTER_PANELS.has(p.id));
   let blocks: AreaBlocks | null = null;
   /** Keep or remove the points inside the clipping box (master, Point cloud menu). */
@@ -303,12 +304,12 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     grip.addEventListener('dragend', () => el.classList.remove('dragging'));
     return [b.id, el] as const;
   }));
-  let barState = normalizeToolbars(getPref('toolbars'), usedBars.map((b) => b.id));
+  let barState = normalizeToolbars(getPref(toolbarPref), usedBars.map((b) => b.id));
   const toolbar = h('div', { class: 'toolbar' });
   const shownBarIds = () => barState.order.filter((id) => !barState.hidden.includes(id));
   const placeBars = () => toolbar.replaceChildren(...shownBarIds().map((id) => barEls.get(id)!));
-  const setBars = (next: typeof barState) => { barState = next; setPref('toolbars', next); placeBars(); };
-  const resetBars = () => { clearPref('toolbars'); barState = normalizeToolbars(undefined, usedBars.map((b) => b.id)); placeBars(); };
+  const setBars = (next: typeof barState) => { barState = next; setPref(toolbarPref, next); placeBars(); };
+  const resetBars = () => { clearPref(toolbarPref); barState = normalizeToolbars(undefined, usedBars.map((b) => b.id)); placeBars(); };
   const toolbarItems = (): MenuItem[] => usedBars.map((b) => ({
     label: b.name, checked: () => !barState.hidden.includes(b.id), keepOpen: true, action: () => setBars(toggleToolbar(barState, b.id)),
   }));

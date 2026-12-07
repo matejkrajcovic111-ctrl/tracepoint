@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey } from '../src/docklayout.ts';
+import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey, toolbarPrefKey } from '../src/docklayout.ts';
 
 describe('docked layout', () => {
   it('a saved layout with floating boxes (from before docking), or without the 3D view, is replaced', () => {
@@ -46,5 +46,12 @@ describe('docked layout, the simpler interface', () => {
     assert.deepEqual(defaultColumns(true, true), defaultColumns(true));
     assert.equal(layoutPrefKey(true), 'layout');
     assert.equal(layoutPrefKey(false), 'layout-simple');
+  });
+});
+
+describe('toolbars per interface', () => {
+  it('the classic toolbars are the ones saved until now; the simpler interface keeps its own', () => {
+    assert.equal(toolbarPrefKey(true), 'toolbars');
+    assert.equal(toolbarPrefKey(false), 'toolbars-simple');
   });
 });

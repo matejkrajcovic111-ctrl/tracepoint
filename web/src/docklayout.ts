@@ -38,3 +38,6 @@ export function isLegacyLayout(json: unknown): boolean {
   if (!j.panels || !('viewport' in j.panels)) return true;
   return Array.isArray(j.floatingGroups) && j.floatingGroups.length > 0;
 }
+
+/** Likewise the toolbars (order, hidden ones): a change or reset in one interface leaves the other's alone. */
+export function toolbarPrefKey(classic: boolean): string { return classic ? 'toolbars' : 'toolbars-simple'; }

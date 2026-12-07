@@ -24,3 +24,12 @@ export function declutter(boxes: readonly (Box | null)[]): boolean[] {
     return true;
   });
 }
+
+/** The order labels claim their place in: forced ones first (in their order), then nearest to the camera first. */
+export function byPriority(items: readonly { forced: boolean; d: number }[]): number[] {
+  return items.map((_, i) => i).sort((a, b) => {
+    const fa = items[a].forced, fb = items[b].forced;
+    if (fa !== fb) return fa ? -1 : 1;
+    return fa ? a - b : items[a].d - items[b].d || a - b;
+  });
+}

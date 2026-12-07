@@ -2,7 +2,7 @@
 // screen would overlap a label already kept is left out (zoom in and it shows).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { declutter } from '../src/cad/declutter.ts';
+import { byPriority, declutter } from '../src/cad/declutter.ts';
 
 const box = (x: number, y: number, w = 40, hh = 14) => ({ x0: x, y0: y, x1: x + w, y1: y + hh });
 
@@ -24,5 +24,13 @@ describe('declutter', () => {
     const t0 = performance.now();
     assert.ok(declutter(many).every(Boolean));
     assert.ok(performance.now() - t0 < 50);
+  });
+});
+
+describe('label priority', () => {
+  it('forced labels first (points being drawn, live measurements), then all others nearest first, whatever their kind', () => {
+    // [forced?, distance]: a saved measurement tag at 2 m beats a point label at 9 m.
+    const items = [{ forced: false, d: 9 }, { forced: false, d: 2 }, { forced: true, d: 50 }, { forced: false, d: 5 }];
+    assert.deepEqual(byPriority(items), [2, 1, 3, 0]);
   });
 });

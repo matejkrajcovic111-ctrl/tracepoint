@@ -10,7 +10,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Entity, V3 } from '../api';
 import { pointLabel, type LabelParts } from './vertexpoints';
-import { declutter, type Box } from './declutter';
+import { byPriority, declutter, type Box } from './declutter';
 import { classicUi } from '../uimode';
 import { measureLabels, type MeasureParts } from './measure';
 import { t } from '../i18n';
@@ -170,7 +170,7 @@ export class CadRenderer {
   private measureMarks: Points | null = null;
   private measureLabels: { p: V3; el: HTMLElement }[] = [];
   /** Tags of the saved measurements (polylines with props.measure): the nearest ones, re-chosen with the labels. */
-  private savedTags: { p: V3; el: HTMLElement }[] = [];
+  private savedTags: { p: V3; el: HTMLElement; d: number }[] = [];
   private savedTagPool: HTMLElement[] = [];
   /** The values ticked in CAD settings → Measuring at the cursor (read when the tags are chosen). */
   private measureParts: () => MeasureParts = () => ({ d: true, s: true, dh: true, slope: true });
@@ -190,7 +190,8 @@ export class CadRenderer {
   private readonly vertexMat: PointsMaterial;
   private readonly shapes: Record<PointShape, CanvasTexture>;
   private readonly labelHost: HTMLElement;
-  private labels: { p: V3; el: HTMLElement }[] = [];
+  /** d: distance to the camera when chosen; forced: a point being drawn (always labelled). */
+  private labels: { p: V3; el: HTMLElement; d: number; forced: boolean }[] = [];
   /** The visible points (worked out again when the model's visible list changes). */
   private pointsOf: { list: Entity[]; points: Entity[] } | null = null;
   private labelPool: HTMLElement[] = [];
@@ -481,35 +482,40 @@ export class CadRenderer {
       const lines = (el.textContent ?? '').split('\n');
       return { w: Math.max(...lines.map((x) => x.length)) * size * 0.62 + 4, h: lines.length * size * 1.25 + 2 };
     };
-    type Spot = { el: HTMLElement; tf: string | null; box: Box | null };
+    type Spot = { el: HTMLElement; tf: string | null; box: Box | null; forced: boolean; d: number };
     const spots: Spot[] = [];
+    // Centred just above the spot (however many lines).
+    const above = (el: HTMLElement, s: { x: number; y: number }) => {
+      if (!tidy) return null;
+      const b = textBox(el);
+      return { x0: s.x - b.w / 2, y0: s.y - b.h - 8, x1: s.x + b.w / 2, y1: s.y - 8 };
+    };
     for (const l of this.measureLabels) {
       const s = project(l.p);
       const ok = s && !(s.x < -80 || s.y < -20 || s.x > width + 80 || s.y > height + 20);
-      const tf = ok ? `translate(calc(${Math.round(s.x)}px - 50%), calc(${Math.round(s.y)}px - 100% - 8px))` : null;
-      if (ok && tidy) { const d = textBox(l.el); spots.push({ el: l.el, tf, box: { x0: s.x - d.w / 2, y0: s.y - d.h - 8, x1: s.x + d.w / 2, y1: s.y - 8 } }); }
-      else spots.push({ el: l.el, tf, box: null });
+      spots.push({ el: l.el, tf: ok ? `translate(calc(${Math.round(s.x)}px - 50%), calc(${Math.round(s.y)}px - 100% - 8px))` : null,
+        box: ok ? above(l.el, s) : null, forced: true, d: 0 });
     }
-    const forced = spots.length;
     for (const l of this.labels) {
       const s = project(l.p);
       const ok = s && l.el.textContent && !(s.x < -50 || s.y < -20 || s.x > width + 50 || s.y > height + 20);
+      if (!ok) { spots.push({ el: l.el, tf: null, box: null, forced: l.forced, d: l.d }); continue; }
       // Next to the point, above it: the first line's bottom just over the point (scales with the text size).
-      const x = ok ? Math.round(s.x + 6 + size * 0.2) : 0, y = ok ? Math.round(s.y - size * 1.6) : 0;
-      if (!ok) { spots.push({ el: l.el, tf: null, box: null }); continue; }
-      const d = textBox(l.el);
-      spots.push({ el: l.el, tf: `translate(${x}px, ${y}px)`, box: { x0: x, y0: y, x1: x + d.w, y1: y + d.h } });
+      const x = Math.round(s.x + 6 + size * 0.2), y = Math.round(s.y - size * 1.6);
+      const b = tidy ? textBox(l.el) : null;
+      spots.push({ el: l.el, tf: `translate(${x}px, ${y}px)`, box: b && { x0: x, y0: y, x1: x + b.w, y1: y + b.h }, forced: l.forced, d: l.d });
     }
     for (const l of this.savedTags) {
       const s = project(l.p);
       const ok = s && !(s.x < -80 || s.y < -20 || s.x > width + 80 || s.y > height + 20);
-      if (!ok) { spots.push({ el: l.el, tf: null, box: null }); continue; }
-      const d = textBox(l.el);
-      spots.push({ el: l.el, tf: `translate(calc(${Math.round(s.x)}px - 50%), calc(${Math.round(s.y)}px - 100% - 8px))`,
-        box: { x0: s.x - d.w / 2, y0: s.y - d.h - 8, x1: s.x + d.w / 2, y1: s.y - 8 } });
+      spots.push({ el: l.el, tf: ok ? `translate(calc(${Math.round(s.x)}px - 50%), calc(${Math.round(s.y)}px - 100% - 8px))` : null,
+        box: ok ? above(l.el, s) : null, forced: false, d: l.d });
     }
-    const keep = tidy ? declutter(spots.map((x) => (x.tf ? x.box : null))) : null;
-    spots.forEach((x, i) => place(x.el, x.tf && (!keep || keep[i] || (i < forced)) ? x.tf : null));
+    if (!tidy) { for (const x of spots) place(x.el, x.tf); return; }
+    // Forced ones first, then point labels and saved measurements together, nearest to the camera first.
+    const order = byPriority(spots);
+    const keep = declutter(order.map((i) => (spots[i].tf ? spots[i].box : null)));
+    order.forEach((i, k) => { const x = spots[i]; place(x.el, x.tf && (keep[k] || x.forced) ? x.tf : null); });
   }
 
   private chooseLabels() {
@@ -527,18 +533,19 @@ export class CadRenderer {
       const p = cands[i].geometry.p!;
       const dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2];
       return dx * dx + dy * dy + dz * dz;
-    }, MAX_LABELS).map((i) => ({ e: cands[i] }));
+    }, MAX_LABELS).map((i) => ({ e: cands[i], forced: i < forced }));
     while (this.labelPool.length < chosen.length) {
       const el = document.createElement('div');
       el.className = 'cad-label mono';
       this.labelHost.append(el);
       this.labelPool.push(el);
     }
-    this.labels = chosen.map(({ e }, i) => {
+    this.labels = chosen.map(({ e, forced: f }, i) => {
       const el = this.labelPool[i];
       const text = pointLabel(e.props, e.geometry.p!, this.labelParts).join('\n');
       if (el.textContent !== text) el.textContent = text;
-      return { p: e.geometry.p!, el };
+      const p = e.geometry.p!;
+      return { p, el, d: Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]), forced: f };
     });
     for (let i = chosen.length; i < this.labelPool.length; i++) this.labelPool[i].style.display = 'none';
   }
@@ -567,7 +574,7 @@ export class CadRenderer {
       const cls = `cad-measure-label mono${tag.text.startsWith('Σ') ? ' total' : ''}`;
       if (el.className !== cls) el.className = cls;
       if (el.textContent !== tag.text) el.textContent = tag.text;
-      return { p: tag.p, el };
+      return { p: tag.p, el, d: tag.d };
     });
     for (let i = chosen.length; i < this.savedTagPool.length; i++) this.savedTagPool[i].style.display = 'none';
   }
