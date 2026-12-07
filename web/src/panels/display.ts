@@ -12,6 +12,7 @@ import type { PointView } from '../viewer/pointview';
 import { CLASSES } from '../viewer/classes';
 import { section, seg, slider } from './controls';
 import { replaceKeepingScroll } from '../keepscroll';
+import { classicUi } from '../uimode';
 
 export class DisplayPanel {
   readonly element = h('div', { class: 'panel display-panel' });
@@ -109,19 +110,20 @@ export class DisplayPanel {
     parcelsToggle.addEventListener('change', () => this.set('parcels', parcelsToggle.checked));
     denseToggle.addEventListener('change', () => this.set('denseView', denseToggle.checked));
 
-    replaceKeepingScroll(this.element, 
-      h('div', { class: 'panel-toolbar slim' },
-        h('div', { class: 'spacer' }),
-        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => this.reset() }, t('display.reset'))),
-      h('div', { class: 'display-body' },
-        section(t('display.points'),
+    const pointsClassic = section(t('display.points'),
           this.smoothToggle(),
           h('div', { class: 'field' }, h('span', {}, t('display.shape')),
             seg(SHAPES, s.shape, (v) => t(`display.shape.${v}` as Key), (v) => this.set('shape', v))),
           h('div', { class: 'field' }, h('span', {}, t('display.sizeMode')),
             seg(SIZE_MODES, s.sizeMode, (v) => t(`display.sizeMode.${v}` as Key), (v) => this.set('sizeMode', v))),
-          slider(t('display.size'), s.size, SIZE_RANGE, (v) => (s.sizeMode === 'fixed' ? `${v.toFixed(2)} px` : `× ${v.toFixed(2)}`), (v) => this.set('size', v))),
-        section(t('display.color'),
+          slider(t('display.size'), s.size, SIZE_RANGE, (v) => (s.sizeMode === 'fixed' ? `${v.toFixed(2)} px` : `× ${v.toFixed(2)}`), (v) => this.set('size', v)));
+    const pointsBasic = section(t('display.points'),
+          h('div', { class: 'field' }, h('span', {}, t('display.shape')),
+            seg(SHAPES, s.shape, (v) => t(`display.shape.${v}` as Key), (v) => this.set('shape', v))),
+          h('div', { class: 'field' }, h('span', {}, t('display.sizeMode')),
+            seg(SIZE_MODES, s.sizeMode, (v) => t(`display.sizeMode.${v}` as Key), (v) => this.set('sizeMode', v))),
+          slider(t('display.size'), s.size, SIZE_RANGE, (v) => (s.sizeMode === 'fixed' ? `${v.toFixed(2)} px` : `× ${v.toFixed(2)}`), (v) => this.set('size', v)));
+    const colour = section(t('display.color'),
           seg(COLOR_MODES, s.color, (v) => t(`display.color.${v}` as Key), (v) => this.set('color', v), (v) => available.includes(v), t('display.colorMissing')),
           shown !== s.color ? note(t('display.colorFallback')) : null,
           shown === 'classification' ? this.legend() : null,
@@ -134,26 +136,39 @@ export class DisplayPanel {
           shown === 'scan' ? this.scanLegend() : null,
           slider(t('display.brightness'), s.brightness, BRIGHTNESS_RANGE, (v) => (v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)} %`),
             (v) => this.set('brightness', v), false,
-            (v) => this.view?.applyDisplay({ ...this.settings, brightness: v }))),
-        section(t('display.shading'),
+            (v) => this.view?.applyDisplay({ ...this.settings, brightness: v })));
+    const shading = section(t('display.shading'),
           h('label', { class: 'check', title: t('display.shadingHint') }, shadeToggle, h('span', {}, t('display.shadingOn'))),
           slider(t('display.shadeStrength'), s.shadeStrength, SHADE_RANGE, (v) => `${Math.round(v * 100)} %`, (v) => this.set('shadeStrength', v), !s.shading,
             (v) => this.view?.applyDisplay({ ...this.settings, shadeStrength: v })),
-          this.view && !this.view.anyNormals() ? note(t('display.noNormals')) : null),
-        section(t('display.edl'),
+          this.view && !this.view.anyNormals() ? note(t('display.noNormals')) : null);
+    const edl = section(t('display.edl'),
           h('label', { class: 'check' }, edlToggle, h('span', {}, t('display.edlOn'))),
           slider(t('display.edlStrength'), s.edlStrength, EDL_STRENGTH_RANGE, (v) => v.toFixed(2), (v) => this.set('edlStrength', v), !s.edl),
-          slider(t('display.edlRadius'), s.edlRadius, EDL_RADIUS_RANGE, (v) => v.toFixed(1), (v) => this.set('edlRadius', v), !s.edl)),
-        section(t('display.parcels'),
+          slider(t('display.edlRadius'), s.edlRadius, EDL_RADIUS_RANGE, (v) => v.toFixed(1), (v) => this.set('edlRadius', v), !s.edl));
+    const parcels = section(t('display.parcels'),
           h('label', { class: 'check' }, parcelsToggle, h('span', {}, t('display.parcelsOn'))),
           h('div', { class: 'field' }, h('span', {}, t('display.parcelRange')),
-            seg(PARCEL_RANGES, s.parcelRange, (v) => `${v} m`, (v) => this.set('parcelRange', v)))),
-        section(t('display.sky'),
-          seg(SKIES, s.sky, (v) => t(`display.sky.${v}` as Key), (v) => this.set('sky', v))),
-        section(t('display.quality'),
+            seg(PARCEL_RANGES, s.parcelRange, (v) => `${v} m`, (v) => this.set('parcelRange', v))));
+    const sky = section(t('display.sky'),
+          seg(SKIES, s.sky, (v) => t(`display.sky.${v}` as Key), (v) => this.set('sky', v)));
+    const quality = section(t('display.quality'),
           slider(t('display.budget'), s.budget, BUDGET_RANGE, (v) => `${v} M`, (v) => this.set('budget', v)),
           slider(t('display.detail'), s.detail, DETAIL_RANGE, (v) => `× ${v.toFixed(2)}`, (v) => this.set('detail', v)),
           // Only when a master chose scans to densify (start page → right-click a project).
-          this.view?.hasDenseScans() ? h('label', { class: 'check' }, denseToggle, h('span', {}, t('display.dense'))) : null)));
+          this.view?.hasDenseScans() ? h('label', { class: 'check' }, denseToggle, h('span', {}, t('display.dense'))) : null);
+    const toolbar = h('div', { class: 'panel-toolbar slim' },
+      h('div', { class: 'spacer' }),
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => this.reset() }, t('display.reset')));
+    if (classicUi()) {
+      replaceKeepingScroll(this.element, toolbar, h('div', { class: 'display-body' }, pointsClassic, colour, shading, edl, parcels, sky, quality));
+      return;
+    }
+    // Simpler interface: the everyday settings, the rest in a fold (closed until opened; remembered).
+    const advanced = h('details', { class: 'display-advanced', open: getPref<boolean>('display-advanced') === true },
+      h('summary', {}, t('display.advanced')),
+      h('section', { class: 'display-section' }, this.smoothToggle()), shading, edl, sky, quality);
+    advanced.addEventListener('toggle', () => setPref('display-advanced', (advanced as HTMLDetailsElement).open));
+    replaceKeepingScroll(this.element, toolbar, h('div', { class: 'display-body' }, pointsBasic, colour, parcels, advanced));
   }
 }
