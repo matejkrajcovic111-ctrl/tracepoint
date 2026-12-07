@@ -147,7 +147,6 @@ export function openImport(ctx: Ctx) {
       toast((e as Error).message, 'error', 8000);
     }
   });
-  file.click();
 }
 
 /** "These point numbers exist already – rename?": 'yes', 'no' (keep them) or null (back to the dialog). */
