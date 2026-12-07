@@ -8,6 +8,7 @@ import { fmtWhen } from '../history/describe';
 import { fmtInt, h, toast } from '../dom';
 import { t, type Key } from '../i18n';
 import { replaceKeepingScroll } from '../keepscroll';
+import { classicUi } from '../uimode';
 
 const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 const m = (v: number) => `${v.toFixed(3)} m`;
@@ -32,10 +33,22 @@ export class PropertiesPanel {
   /** Layers one may put objects on: the project's and one's own personal ones. */
   private targets(): Layer[] { return this.model.layers.filter((l) => l.ownerId == null || l.ownerId === this.userId); }
 
+  /** Simpler interface, nothing selected: how to select, and what the drawing holds. */
+  private empty() {
+    const count = Object.fromEntries(TYPES.map((k) => [k, 0])) as Record<(typeof TYPES)[number], number>;
+    for (const e of this.model.entities.values()) if (e.type in count) count[e.type as (typeof TYPES)[number]]++;
+    const tips = (['props.tip.click', 'props.tip.shift', 'props.tip.box', 'props.tip.esc'] as const).map((k) => h('li', {}, t(k)));
+    return h('div', { class: 'props-empty' },
+      h('div', { class: 'panel-empty' }, t('props.none')),
+      h('ul', { class: 'props-tips' }, ...tips),
+      h('div', { class: 'props-sub' }, t('props.inDrawing')),
+      h('dl', { class: 'kv' }, ...TYPES.flatMap((k) => [h('dt', {}, t(`cad.tool.${k}` as Key)), h('dd', { class: 'mono' }, fmtInt(count[k]))])));
+  }
+
   private render() {
     const ents = this.ids.map((id) => this.model.entities.get(id)).filter((e): e is Entity => !!e);
     // The tab already names the panel; nothing selected is one short line, how to select is in its tooltip.
-    if (!ents.length) { replaceKeepingScroll(this.element, h('div', { class: 'panel-empty', title: t('props.noneHint') }, t('props.none'))); return; }
+    if (!ents.length) { replaceKeepingScroll(this.element, classicUi() ? h('div', { class: 'panel-empty', title: t('props.noneHint') }, t('props.none')) : this.empty()); return; }
 
     const s = summarize(ents);
     const rows: [string, string][] = [];
