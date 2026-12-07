@@ -55,6 +55,37 @@ function circleChords(c: V3, r: number): [V3, V3][] {
   return pts.slice(1).map((p, i) => [pts[i], p]);
 }
 
+/**
+ * The visible part of segment a–b: when one end is behind the camera (project gives null), that end moves along the
+ * segment to just in front of it (bisection on the projector), so a line running past the camera still snaps.
+ */
+function visiblePart(a: V3, b: V3, project: Project): [V3, V3] | null {
+  const pa = project(a), pb = project(b);
+  if (pa && pb) return [a, b];
+  if (!pa && !pb) return null;
+  const [hid, vis] = pa ? [b, a] : [a, b];
+  let lo = 0, hi = 1; // parameter from the hidden end (0) to the visible one (1); hi stays visible
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (project(lerp(hid, vis, m))) hi = m; else lo = m; }
+  // A little further in, so the moved end is not on the edge of the view volume.
+  const cut = lerp(hid, vis, hi + (1 - hi) * 1e-3);
+  return pa ? [a, cut] : [cut, b];
+}
+
+/**
+ * The 3D parameter of the point on a–b that shows at screen parameter `s` (0 at a, 1 at b on screen). Under
+ * perspective the screen parameter is not the 3D one: projecting the 3D middle gives the projective factor.
+ */
+function screenToSegment(a: V3, b: V3, pa: Px, pb: Px, s: number, project: Project): number {
+  const m = project(lerp(a, b, 0.5));
+  const dx = pb.x - pa.x, dy = pb.y - pa.y;
+  const len2 = dx * dx + dy * dy;
+  if (!m || !len2) return s;
+  const sm = ((m.x - pa.x) * dx + (m.y - pa.y) * dy) / len2;
+  if (!(sm > 0 && sm < 1)) return s;
+  const c = 1 / sm - 1; // screen s(t) = t / (t + c (1 − t)); c = 1 without perspective
+  return (s * c) / (1 - s + s * c);
+}
+
 /** Crossing of two segments in plan: their parameters, or null. */
 function crossing(a: [V3, V3], b: [V3, V3]): { t: number; u: number } | null {
   const [p, p2] = a, [q, q2] = b;
@@ -93,13 +124,14 @@ export function findSnap(entities: Iterable<Drawn>, project: Project, cursor: Px
   let nea: Snap | null = null;
   let neaD = NEA + 0.001;
   const segNear = (s: [V3, V3]) => {
-    const a = project(s[0]), b = project(s[1]);
-    if (!a || !b) return;
+    const v = visiblePart(s[0], s[1], project);
+    if (!v) return;
+    const a = project(v[0])!, b = project(v[1])!;
     const o = onScreenSegment(a, b, cursor);
     if (o.d > MARK) return;
     nearSegs.push(s);
     if (on.nea && o.d < neaD) {
-      const p = lerp(s[0], s[1], o.t);
+      const p = lerp(v[0], v[1], screenToSegment(v[0], v[1], a, b, o.t, project));
       const px = project(p);
       if (px) { neaD = o.d; nea = { kind: 'nea', p, px }; }
     }
@@ -114,7 +146,7 @@ export function findSnap(entities: Iterable<Drawn>, project: Project, cursor: Px
         const a = project(s[0]), b = project(s[1]);
         if (!a || !b) continue;
         const o = onScreenSegment(a, b, cursor);
-        if (on.nea && o.d < neaD) { const p = lerp(s[0], s[1], o.t); const px = project(p); if (px) { neaD = o.d; nea = { kind: 'nea', p, px }; } }
+        if (on.nea && o.d < neaD) { const p = lerp(s[0], s[1], screenToSegment(s[0], s[1], a, b, o.t, project)); const px = project(p); if (px) { neaD = o.d; nea = { kind: 'nea', p, px }; } }
       }
     }
     if (e.type === 'line' && g.a && g.b) { mark('end', g.a); mark('end', g.b); }

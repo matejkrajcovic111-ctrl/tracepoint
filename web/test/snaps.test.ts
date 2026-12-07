@@ -82,3 +82,25 @@ describe('snaps', () => {
     assert.equal(findSnap(all, project, at(15, 10), ALL_SNAPS), null);
   });
 });
+
+describe('snaps in a perspective view', () => {
+  // A pinhole camera at 0,0,0 looking along +y, z up, 500 px focal length; null behind the camera.
+  const persp = (p: V3) => (p[1] <= 0.01 ? null : { x: 500 + (500 * p[0]) / p[1], y: 300 - (500 * p[2]) / p[1] });
+  const receding = { id: 9, type: 'line', geometry: { a: [-1, 2, -1] as V3, b: [3, 20, -1] as V3 } };
+
+  it('NEA lands under the cursor on a line going away from the camera', () => {
+    const m: V3 = [1, 11, -1]; // the line's 3D middle, which is not its middle on screen
+    const s = findSnap([receding], persp, persp(m)!, only('nea'));
+    assert.equal(s?.kind, 'nea');
+    assert.ok(near(s!.p, m), `snapped to ${s!.p}, expected ${m}`);
+  });
+
+  it('NEA on a line with one end behind the camera snaps on its visible part', () => {
+    const l = { id: 10, type: 'line', geometry: { a: [0, -5, -1] as V3, b: [0, 10, -1] as V3 } };
+    const target: V3 = [0, 5, -1];
+    const s = findSnap([l], persp, persp(target)!, only('nea'));
+    assert.equal(s?.kind, 'nea');
+    assert.ok(Math.abs(s!.p[1] - 5) < 1e-3, `snapped to ${s!.p}`);
+  });
+});
+
