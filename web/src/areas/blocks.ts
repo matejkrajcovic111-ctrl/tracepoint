@@ -2,15 +2,18 @@
 // highest cloud point inside it, with its outline and "name · worker" floating above. In the cloud's "cut" scene,
 // so the cloud hides what is behind it. Real coordinates go through view.toScene (relative to the project origin).
 import {
-  BufferGeometry, DoubleSide, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, ShapeUtils, Vector2,
+  BufferGeometry, Float32BufferAttribute, Group, LineSegments, Mesh, ShapeUtils, Vector2,
 } from 'three';
 import type { Area } from '../api';
 import type { PointView } from '../viewer/pointview';
+import { BlockMaterials } from './blockmaterials';
 import { blockOf } from './geom';
 
 export class AreaBlocks {
   private readonly view: PointView;
   private readonly group = new Group();
+  /** Kept across rebuilds, so the compiled shaders are too. */
+  private readonly materials = new BlockMaterials();
   private readonly labelHost: HTMLElement;
   private labels: { el: HTMLElement; at: [number, number, number] }[] = [];
   private visible = true;
@@ -46,7 +49,6 @@ export class AreaBlocks {
       c.removeFromParent();
       const o = c as Mesh | LineSegments;
       o.geometry.dispose();
-      (o.material as MeshBasicMaterial).dispose();
     }
     this.labels = [];
     this.labelHost.replaceChildren();
@@ -71,7 +73,8 @@ export class AreaBlocks {
     }
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    const mesh = new Mesh(g, new MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0.16, side: DoubleSide, depthWrite: false }));
+    const mat = this.materials.of(a.color);
+    const mesh = new Mesh(g, mat.fill);
     mesh.renderOrder = 5;
     mesh.frustumCulled = false;
     this.group.add(mesh);
@@ -88,7 +91,7 @@ export class AreaBlocks {
     }
     const lg = new BufferGeometry();
     lg.setAttribute('position', new Float32BufferAttribute(lp, 3));
-    const lines = new LineSegments(lg, new LineBasicMaterial({ color: a.color, transparent: true, opacity: 0.9 }));
+    const lines = new LineSegments(lg, mat.outline);
     lines.renderOrder = 6;
     lines.frustumCulled = false;
     this.group.add(lines);
@@ -114,6 +117,7 @@ export class AreaBlocks {
 
   dispose() {
     this.set([]);
+    this.materials.dispose();
     this.group.removeFromParent();
     this.labelHost.remove();
   }
