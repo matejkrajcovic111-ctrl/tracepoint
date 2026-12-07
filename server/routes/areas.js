@@ -160,7 +160,8 @@ export function areasRouter({ db, live, access }) {
         if (to != null) moved.add(to);
       }
     });
-    for (const id of shapes.keys()) changed(row(id));
+    // Reshaped areas, and unchanged ones whose drawing grew or shrank (their object counts change).
+    for (const id of new Set([...shapes.keys(), ...[...moved].filter((x) => x != null)])) changed(row(id));
     const workers = new Set(next.filter((a) => moved.has(a.id) && a.worker_id != null).map((a) => a.worker_id));
     if (moved.size) live?.send((u) => u.role === 'master' || workers.has(u.id), { type: 'entities-reload', projectId: p.id });
     res.json([...shapes.keys()].map((id) => toArea(row(id))));

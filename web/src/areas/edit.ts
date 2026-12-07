@@ -11,7 +11,7 @@ import { t } from '../i18n';
 import type { PointView } from '../viewer/pointview';
 import { DrapeCache } from './drape';
 import { editKey } from './editkeys';
-import { deleteCorner, insertCorner, moveCorner, translate, type Shapes } from './shape';
+import { collapse, deleteCorner, heightsByCorner, insertCorner, moveCorner, translate, type Shapes } from './shape';
 import { snapToAreas, type Outline, type P2 } from './snap';
 
 type V3 = [number, number, number];
@@ -104,8 +104,10 @@ export function areaEditor(view: PointView, areas: () => Area[], save: ShapeSave
     // Neighbours changed by the move show dashed too.
     for (const [other, q] of shapes) {
       if (other === id || !grab || q === grab.base.get(other)) continue;
-      const oz = heightsOf(other);
-      const s = q.map(([x, y], i) => toScreen([x, y, oz[i] ?? oz[0] ?? 0]));
+      // By corner, not index: a corner inserted into the shared edge shifts the neighbour's indices.
+      const stored = areas().find((x) => x.id === other)?.polygon ?? q;
+      const oz = heightsByCorner(q, stored, heightsOf(other), grab.z);
+      const s = q.map(([x, y], i) => toScreen([x, y, oz[i]]));
       if (s.every(Boolean)) { const pl = document.createElementNS(SVG, 'polygon'); pl.classList.add('neighbour'); pl.setAttribute('points', s.map((p) => `${p!.x},${p!.y}`).join(' ')); svg.append(pl); }
     }
     if (pts.every(Boolean)) {
@@ -195,9 +197,12 @@ export function areaEditor(view: PointView, areas: () => Area[], save: ShapeSave
       const { p } = placeAt(px, pick, grab.z);
       const moved = moveCorner(grab.base, id, grab.index, p);
       const ids = new Set([...moved.keys(), ...grab.extra]);
-      const after: Shapes = new Map([...ids].map((k) => [k, moved.get(k) ?? grab!.base.get(k)!]));
+      const after = collapse(new Map([...ids].map((k) => [k, moved.get(k) ?? grab!.base.get(k)!])));
       grab = null;
-      void commit(all(), after);
+      // Onto its neighbouring corner: the two merge (said, not silent); never below 3 corners.
+      if (after.tooFew) { toast(t('area.minCorners'), 'error'); update(); return true; }
+      if (after.merged) toast(t('area.cornerMerged'));
+      void commit(all(), after.shapes);
       return true;
     }
     let best: (typeof handles)[number] | null = null, bestD = HIT;
@@ -232,7 +237,7 @@ export function areaEditor(view: PointView, areas: () => Area[], save: ShapeSave
   view.element.addEventListener('mouseleave', () => { cursor = null; render(); });
   addEventListener('keydown', (e) => {
     if (id == null || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
-    const action = editKey({ key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, { busy: !!(grab || moving), selected });
+    const action = editKey({ key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, { busy: !!(grab || moving), selected, canUndo: undo.length > 0, canRedo: redo.length > 0 });
     if (!action) return;
     if (action === 'cancel') { grab = null; moving = null; update(); }
     else if (action === 'stop') stop();

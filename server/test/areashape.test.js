@@ -2,7 +2,8 @@
 // longer touches goes to the area now covering it, or to the whole project.
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { startInstance, teamProject } from './helpers.js';
+import WebSocket from 'ws';
+import { startInstance, teamProject, waitFor } from './helpers.js';
 
 const X = -487500; const Y = -1212690;
 const rect = (x1, x2) => [[X + x1, Y - 10], [X + x2, Y - 10], [X + x2, Y + 10], [X + x1, Y + 10]];
@@ -52,6 +53,22 @@ describe('editing work areas', () => {
     const r = await shape(t.master, [{ id: south, polygon: rect(18, 22) }]);
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(owner(far), null);
+  });
+
+  it('an unchanged area that gains drawing is announced (area-changed) to its worker', async () => {
+    // North 5–18, South 18–22 now. A line of North's crossing into South; North shrinks away from it.
+    const line = (await t.master.post(`/api/projects/${pid()}/entities`, { layerId: zero, type: 'line',
+      geometry: { a: [X + 16, Y, 1], b: [X + 20, Y, 1] } })).data.id;
+    inst.db.prepare('UPDATE entities SET area_id = ? WHERE id = ?').run(north, line);
+    const ws = new WebSocket(`${inst.base.replace('http', 'ws')}/ws`, { headers: { cookie: t.eva.cookie } });
+    const got = [];
+    ws.on('message', (d) => got.push(JSON.parse(String(d))));
+    await new Promise((ok, no) => { ws.once('open', ok); ws.once('error', no); });
+    try {
+      assert.equal((await shape(t.master, [{ id: north, polygon: rect(5, 15) }])).status, 200);
+      assert.equal(owner(line), south);
+      await waitFor(() => got.some((m) => m.type === 'area-changed' && m.areaId === south), 2000);
+    } finally { ws.close(); }
   });
 
   it('refuses an overlap, too many corners, a worker, another project’s area — and changes nothing', async () => {

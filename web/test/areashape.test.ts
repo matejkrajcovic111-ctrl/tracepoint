@@ -1,7 +1,7 @@
 // Editing work areas in the browser: corners shared with neighbours move, appear and go together.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteCorner, insertCorner, linkedCorners, moveCorner, translate, type P2 } from '../src/areas/shape.ts';
+import { collapse, deleteCorner, heightsByCorner, insertCorner, linkedCorners, moveCorner, translate, type P2 } from '../src/areas/shape.ts';
 
 // North 0…10 and South 10…20 share the border x = 10 (corners 1, 2 of North = corners 0, 3 of South).
 const N: P2[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
@@ -36,5 +36,23 @@ describe('area shapes', () => {
   });
   it('translate moves every corner', () => {
     assert.deepEqual(translate(N, [1, -2]), [[1, -2], [11, -2], [11, 8], [1, 8]]);
+  });
+  it('a corner moved onto its neighbouring corner merges with it, and the editor is told', () => {
+    const sq: P2[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const r = collapse(moveCorner(new Map([[1, sq]]), 1, 1, [10, 10]));
+    assert.deepEqual(r.shapes.get(1), [[0, 0], [10, 10], [0, 10]]);
+    assert.equal(r.merged, 1);
+    assert.equal(r.tooFew, false);
+    const tri: P2[] = [[0, 0], [10, 0], [0, 10]];
+    assert.equal(collapse(moveCorner(new Map([[1, tri]]), 1, 1, [0, 10])).tooFew, true);
+    assert.equal(collapse(moveCorner(new Map([[1, sq]]), 1, 1, [12, 1])).merged, 0);
+  });
+  it('preview heights follow the corners, not their index, after a corner is inserted', () => {
+    const stored: P2[] = [[10, 0], [20, 0], [20, 10], [10, 10]];
+    const z = [1, 2, 3, 4];
+    const withNew: P2[] = [[10, 0], [20, 0], [20, 10], [10, 10], [10, 5]];
+    assert.deepEqual(heightsByCorner(withNew, stored, z, 9), [1, 2, 3, 4, 9]);
+    const inFront: P2[] = [[10, 5], [10, 0], [20, 0], [20, 10], [10, 10]];
+    assert.deepEqual(heightsByCorner(inFront, stored, z, 9), [9, 1, 2, 3, 4]);
   });
 });

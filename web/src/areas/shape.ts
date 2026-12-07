@@ -72,3 +72,28 @@ export function deleteCorner(shapes: Shapes, id: number, index: number): Shapes 
 export function translate(poly: readonly P2[], d: P2): P2[] {
   return poly.map(([x, y]) => [x + d[0], y + d[1]] as P2);
 }
+
+/**
+ * Corners that landed on their neighbouring corner (within 1 mm, as the server's check) merge: the duplicate goes.
+ * merged: how many went; tooFew: an outline would keep fewer than 3 corners (the editor refuses that).
+ */
+export function collapse(shapes: Shapes): { shapes: Shapes; merged: number; tooFew: boolean } {
+  const out: Shapes = new Map();
+  let merged = 0, tooFew = false;
+  for (const [id, poly] of shapes) {
+    const kept = poly.filter((c, i) => i === 0 || !near(c, poly[i - 1], 0.001));
+    while (kept.length > 1 && near(kept[0], kept[kept.length - 1], 0.001)) kept.pop();
+    merged += poly.length - kept.length;
+    if (kept.length < 3) tooFew = true;
+    out.set(id, kept);
+  }
+  return { shapes: out, merged, tooFew };
+}
+
+/** Each corner's height from the stored outline's corner at the same place (1 mm); new corners get `fallback`. */
+export function heightsByCorner(poly: readonly P2[], stored: readonly P2[], storedZ: readonly number[], fallback: number): number[] {
+  return poly.map((c) => {
+    const i = stored.findIndex((s) => near(s, c, 0.001));
+    return i >= 0 ? storedZ[i] ?? fallback : fallback;
+  });
+}
