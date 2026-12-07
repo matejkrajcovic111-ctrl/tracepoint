@@ -5,15 +5,15 @@
 // The work is split over the CPU cores (on one thread the preview left most of the CPU idle): worker threads
 // take every n-th octree node, count into grids in shared memory (atomic adds, so the counts are exact), wait for each
 // other, then judge their nodes' points against the finished grids.
-import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { NOISE_LEVELS } from './denoise.js';
+import { jobWorkers } from './parallel.js';
 
 const LEVELS = Object.keys(NOISE_LEVELS);
 const GRID_BYTES = 1 << 26; // as VoxelCounts
 
-/** Cores for a sweep: all but one, so the server keeps answering. */
-export const sweepWorkers = () => Math.max(1, Math.min(8, os.availableParallelism() - 1));
+/** Cores for a sweep: all but one, so the server keeps answering, as memory allows (jobWorkers). */
+export const sweepWorkers = () => jobWorkers({ reserveCores: 1 });
 
 /**
  * { total, removed: { mild, medium, strong }, marks: { level: Float64Array [x0, y0, x1, y1, …] }, workers }. At most

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { denoiseOctreeToLas } from '../lib/denoise.js';
-import { denoiseOctreeParallel, filterOctreeParallel } from '../lib/parallel.js';
+import { denoiseOctreeParallel, filterOctreeParallel, jobWorkers, machine } from '../lib/parallel.js';
 import { readLas, writeTinyOctree } from './helpers.js';
 
 const ORIGIN = [-487500, -1212700, 250];
@@ -93,3 +93,23 @@ describe('denoiseOctreeParallel', () => {
     await assert.rejects(denoiseOctreeParallel({ dir, out: path.join(dir, 'x.las'), level: 'nuclear' }), /strength/);
   });
 });
+
+describe('workers for a heavy job, from the machine', () => {
+  const GB = 2 ** 30;
+  it('all cores but the reserved ones when memory is plenty', () => {
+    assert.equal(jobWorkers({ reserveCores: 2 }, { cores: 16, availBytes: 64 * GB }), 14);
+    assert.equal(jobWorkers({ reserveCores: 1 }, { cores: 16, availBytes: 64 * GB }), 15);
+  });
+  it('fewer when memory runs short (2 GB kept back for the server and the system)', () => {
+    assert.equal(jobWorkers({ reserveCores: 2, perWorkerBytes: GB }, { cores: 16, availBytes: 5 * GB }), 3);
+  });
+  it('never fewer than one', () => {
+    assert.equal(jobWorkers({ reserveCores: 2 }, { cores: 1, availBytes: 64 * GB }), 1);
+    assert.equal(jobWorkers({ reserveCores: 2 }, { cores: 16, availBytes: 0 }), 1);
+  });
+  it('reads this machine', () => {
+    const m = machine();
+    assert.ok(m.cores >= 1 && m.availBytes > 0);
+  });
+});
+

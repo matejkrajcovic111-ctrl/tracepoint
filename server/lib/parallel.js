@@ -1,6 +1,7 @@
 // The heavy "octree → LAS" step (Apply cleaning, cutting work areas, re-encoding) on several CPU cores: worker
 // threads (filterworker.js) each read their share of the octree's nodes, filter them and write their own LAS part.
 // PotreeConverter takes several input files, so the parts are never merged. One thread used about 1.3 of 8 cores.
+import fs from 'node:fs';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { NOISE_LEVELS } from './denoise.js';
@@ -8,10 +9,30 @@ import { readMetadata, readNodes } from './octree.js';
 
 const GRID_BYTES = 1 << 26; // as VoxelCounts
 
-/** Workers for one job: the cores less two (the web server and PotreeConverter's own threads), 1–6. */
-export function defaultWorkers() {
-  return Math.max(1, Math.min(6, (os.availableParallelism?.() ?? os.cpus().length) - 2));
+/** This machine now: usable cores and the memory the kernel can hand out (MemAvailable; free memory elsewhere). */
+export function machine() {
+  const cores = os.availableParallelism?.() ?? os.cpus().length;
+  let availBytes = os.freemem();
+  try {
+    const m = /^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync('/proc/meminfo', 'utf8'));
+    if (m) availBytes = Number(m[1]) * 1024;
+  } catch { /* not Linux */ }
+  return { cores, availBytes };
 }
+
+/**
+ * Workers for a heavy job, sized from the machine at the time it starts: the cores less `reserveCores` (the web
+ * server, PotreeConverter's own threads), and no more than fit in the available memory after `reserveBytes` for the
+ * server and the system, at `perWorkerBytes` each. At least 1.
+ */
+export function jobWorkers({ reserveCores = 2, perWorkerBytes = 512 * 2 ** 20, reserveBytes = 2 * 2 ** 30 } = {}, m = machine()) {
+  const byCores = m.cores - reserveCores;
+  const byMemory = Math.floor((m.availBytes - reserveBytes) / perWorkerBytes);
+  return Math.max(1, Math.min(byCores, byMemory));
+}
+
+/** Workers for one octree → LAS job: every core but two, as memory allows. */
+export const defaultWorkers = () => jobWorkers({ reserveCores: 2 });
 
 /**
  * spec (plain data, sent to the workers): { deletions?: [{ mode, shape }], origin?: [x, y, z], area?: [[x, y], …],
