@@ -490,7 +490,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const defaultLayout = () => {
     dock.clear();
     dock.addPanel({ id: 'viewport', component: 'viewport', title: t('panel.viewport'), renderer: 'always' });
-    dock.addPanel({ id: 'command', component: 'command', title: t('panel.command'), position: { referencePanel: 'viewport', direction: 'below' }, initialHeight: classic ? 110 : 50 });
+    dock.addPanel({ id: 'command', component: 'command', title: t('panel.command'), position: { referencePanel: 'viewport', direction: 'below' }, initialHeight: classic ? 110 : 50, ...(classic ? {} : { minimumHeight: 46 }) });
     const vp = dock.getPanel('viewport');
     if (vp) vp.group.header.hidden = true; // the 3D view is the canvas, not a tab
     const cols = defaultColumns(isMaster, classic);
@@ -500,8 +500,17 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     }
     // Column widths once both columns exist (adding the second one takes its room from its neighbours).
     for (const side of ['left', 'right'] as const) dock.getPanel(cols[side].flat().find((id) => dock.getPanel(id)) ?? '')?.group.api.setSize({ width: SIDE_WIDTH });
-    // The upper group of a column a little smaller than the lower one (Properties, Project are short).
-    for (const id of ['project', 'properties']) dock.getPanel(id)?.group.api.setSize({ height: Math.round(dockEl.clientHeight * 0.38) });
+    // The upper group of a column a little smaller than the lower one (Properties, Project are short). Only where a
+    // group is open below it: alone in its column, its height is the whole row's (the 3D view's) and the command
+    // line would take the rest.
+    for (const side of ['left', 'right'] as const) {
+      const open = cols[side].filter((g) => g.some((id) => dock.getPanel(id)));
+      if (open.length < 2) continue;
+      const top = open[0].find((id) => dock.getPanel(id))!;
+      dock.getPanel(top)?.group.api.setSize({ height: Math.round(dockEl.clientHeight * 0.38) });
+    }
+    // Simpler interface: the command line one low bar (the columns above take their share first).
+    if (!classic) dock.getPanel('command')?.group.api.setSize({ height: 50 });
   };
   const restore = () => {
     try {

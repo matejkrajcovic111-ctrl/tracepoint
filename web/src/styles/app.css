@@ -667,3 +667,4 @@ svg .ic-solid { fill: currentColor; }
 .tour-card p { margin: 0 0 10px; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim); }
 .tour-step { font-size: 11px; color: var(--text-dim); }
 .tour-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.props-empty .kv { margin: 0 12px; }

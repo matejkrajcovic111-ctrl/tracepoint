@@ -41,8 +41,8 @@ export class PropertiesPanel {
     return h('div', { class: 'props-empty' },
       h('div', { class: 'panel-empty' }, t('props.none')),
       h('ul', { class: 'props-tips' }, ...tips),
-      h('div', { class: 'props-sub' }, t('props.inDrawing')),
-      h('dl', { class: 'kv' }, ...TYPES.flatMap((k) => [h('dt', {}, t(`cad.tool.${k}` as Key)), h('dd', { class: 'mono' }, fmtInt(count[k]))])));
+      ...(TYPES.some((k) => count[k]) ? [h('div', { class: 'props-sub' }, t('props.inDrawing')),
+        h('dl', { class: 'kv' }, ...TYPES.filter((k) => count[k]).flatMap((k) => [h('dt', {}, t(`cad.tool.${k}` as Key)), h('dd', { class: 'mono' }, fmtInt(count[k]))]))] : []));
   }
 
   private render() {
