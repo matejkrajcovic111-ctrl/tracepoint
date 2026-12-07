@@ -323,7 +323,7 @@ How the cloud looks, for you only (kept with your account). **Reset** at the top
 - **Smooth edges**: smooths the edges of lines and points (on by default). Changing it reloads the page; switch it
   off if the view gets slow on a weak PC.
 - **Cadastre → Parcels (C-KN)**: the parcel boundaries and numbers from the cadastre around the clouds (each scan's
-  extent plus the chosen **Range**: 30, 100, 250 or 500 m, 100 by default), in cyan, laid on the scans' ground surface, for orientation. The data is ÚGKK SR's (CC BY 4.0), an
+  extent plus the chosen **Range**: 30, 100, 250 or 500 m, 100 by default), in cyan, flat at the site's ground level and drawn over the cloud, for orientation. The data is ÚGKK SR's (CC BY 4.0), an
   occasionally updated copy: not a survey basis, no owners. Off by default.
 - **Background**: Black, Dark grey, Grey, White (plain tones keep the points' colours true: pick the one your points
   stand out on best), a dark **Gradient** lighter overhead, or **Theme** (follows light / dark).

@@ -2,7 +2,7 @@
 // that straight edge (so the line can follow the ground); only the height is created, from the scans' ground surfaces.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { densifyRing, labelPoint, makeHeight, parcelSegments, LIFT } from '../src/viewer/parcels.ts';
+import { densifyRing, flatHeight, labelPoint, makeHeight, parcelSegments, LIFT } from '../src/viewer/parcels.ts';
 import type { GroundGrid } from '../src/viewer/groundlookup.ts';
 
 const RING: [number, number][] = [[-577479.41021492, -1277748.12556863], [-577474.10021506, -1277745.73556782], [-577473.26021496, -1277751.04556844], [-577479.41021492, -1277748.12556863]];
@@ -84,3 +84,17 @@ describe('labelPoint', () => {
     assert.ok(p[0] < 10 || p[0] > 90 || p[1] < 10 || p[1] > 90, `not in the hole: ${p}`);
   });
 });
+
+describe('flat parcels', () => {
+  it('one height for every parcel: the median ground height at their corners', () => {
+    const zs: Record<string, number> = { '0,0': 1, '10,0': 2, '10,10': 3, '0,10': 100 };
+    const z = flatHeight([{ rings: [[[0, 0], [10, 0], [10, 10], [0, 10]]] }], [0, 0, 0], (x, y) => zs[`${x},${y}`]);
+    assert.equal(z, 2.5);
+  });
+  it('the edges stay straight: one piece per edge, all at that height', () => {
+    const seg = parcelSegments([{ rings: [[[0, 0], [10, 0], [10, 10]]] }], [0, 0, 0], () => 7, Infinity);
+    assert.equal(seg.length, 3 * 6, 'three edges (closed), no added points');
+    for (let i = 2; i < seg.length; i += 3) assert.equal(seg[i], 7);
+  });
+});
+

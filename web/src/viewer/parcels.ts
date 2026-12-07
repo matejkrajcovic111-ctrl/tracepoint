@@ -129,3 +129,16 @@ export function labelPoint(p: { rings: XY[][]; point: XY; box: [number, number, 
   }
   return p.point;
 }
+
+/**
+ * One height for all parcels (owner: flat, not following the terrain): the median ground height (zAt, scene
+ * coordinates) at their corners, so the flat outlines sit at the level of the site and the drawing.
+ */
+export function flatHeight(parcels: { rings: XY[][] }[], origin: readonly number[], zAt: (x: number, y: number) => number): number {
+  const zs: number[] = [];
+  for (const p of parcels) for (const ring of p.rings) for (const [x, y] of ring) zs.push(zAt(x - origin[0], y - origin[1]));
+  if (!zs.length) return 0;
+  zs.sort((a, b) => a - b);
+  const m = zs.length >> 1;
+  return zs.length % 2 ? zs[m] : (zs[m - 1] + zs[m]) / 2;
+}
