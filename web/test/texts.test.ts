@@ -71,3 +71,15 @@ describe('server messages', () => {
     assert.equal(localizeServerMessage('Something brand new.', 'sk'), 'Something brand new.');
   });
 });
+
+describe('command hints', () => {
+  it('name only tools that exist: no Line (L) and no Points on vertices (BV); Intersection (IN) is there', () => {
+    for (const k of ['cad.ready', 'toolpanel.none'] as const) {
+      for (const text of [en[k], sk[k]!]) {
+        assert.doesNotMatch(text, /\bL\b|\bBV\b/, text);
+        assert.match(text, /\bIN\b/, text);
+      }
+    }
+  });
+});
+
