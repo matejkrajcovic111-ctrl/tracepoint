@@ -279,8 +279,8 @@ The **File** menu.
    on the same spot moves with it, so moving a shared border enlarges one area and shrinks the other. **+** adds a
    corner there (into the neighbour too when the edge is shared); a clicked corner and `Delete` removes it (at
    least 3 stay); a corner placed on its neighbouring corner merges with it (the status bar says so). **Move area**:
-   a base point, then the target. Each step is saved at once; `Ctrl+Z` / `Ctrl+Y` undo and redo (with nothing left
-   to undo in the edit they undo your drawing as usual), `Esc` cancels a move or ends editing. A change that would make areas overlap is refused. Drawing
+   a base point, then the target. Each step is saved at once; `Ctrl+Z` / `Ctrl+Y` undo and redo the outline
+   changes (never your drawing), `Esc` cancels a move or ends editing. A change that would make areas overlap is refused. Drawing
    an area no longer touches goes to the area now covering it, or to the whole project; drawing still touching it
    stays. Workers see the new outline at once.
 6. **Progress** on the Work areas screen: objects in the area drawn by its worker, changes in the last week, when and

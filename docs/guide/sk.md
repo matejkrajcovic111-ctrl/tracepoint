@@ -277,8 +277,8 @@ Ponuka **Súbor**.
    istom mieste sa pohne s ním, takže posunom spoločnej hranice sa jedna oblasť zväčší a druhá zmenší. **+** pridá
    roh (pri spoločnej hrane aj do susednej); kliknutý roh a `Delete` ho odoberie (ostanú aspoň 3); roh položený na
    susedný roh sa s ním zlúči (stavový riadok to oznámi). **Posunúť oblasť**: základný bod, potom cieľ. Každý krok
-   sa uloží hneď; `Ctrl+Z` / `Ctrl+Y` vráti a zopakuje (keď v úprave už nie je čo vrátiť, vrátia vašu kresbu ako
-   zvyčajne), `Esc` zruší
+   sa uloží hneď; `Ctrl+Z` / `Ctrl+Y` vráti a zopakuje zmeny obrysu (nikdy nie vašu
+   kresbu), `Esc` zruší
    posun alebo ukončí úpravu. Zmenu, po ktorej by sa oblasti prekrývali, server odmietne. Kresba, ktorej sa oblasť
    už nedotýka, prejde do oblasti, ktorá ju teraz pokrýva, alebo do celého projektu; kresba, ktorej sa ešte dotýka,
    ostane. Pracovníci uvidia nový obrys hneď.
