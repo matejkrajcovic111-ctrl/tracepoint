@@ -32,6 +32,16 @@ describe('ScreenIndex', () => {
     assert.deepEqual(index.near({ x: 900, y: 750 }, 10), []);
   });
 
+  it('a line running behind the camera is found anywhere along its visible part (and NEA snaps there)', () => {
+    const l: Ent = { id: 9, type: 'line', layerId: 1, geometry: { a: [10, -50, 0], b: [-2000, -50, 0] } };
+    const ix = new ScreenIndex([l], screenPointsOf, project, W);
+    const cursor = { x: 50, y: 500 }; // x = 5 m: on the line, 50 px from its visible end
+    assert.deepEqual(ix.near(cursor, 10).map((e) => e.id), [9]);
+    const s = findSnap(ix.near(cursor, 10), project, cursor, { pnt: false, end: false, mid: false, cen: false, int: false, per: false, nea: true });
+    assert.equal(s?.kind, 'nea');
+    assert.ok(Math.abs(s!.p[0] - 5) < 0.01, `snapped at x ${s!.p[0]}`);
+  });
+
   it('nothing for objects that are not on screen at all', () => {
     for (const c of [{ x: 0, y: 0 }, { x: 10, y: 0 }]) assert.ok(!index.near(c, 10).some((e) => e.id === 5));
   });

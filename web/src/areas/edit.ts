@@ -237,7 +237,7 @@ export function areaEditor(view: PointView, areas: () => Area[], save: ShapeSave
   view.element.addEventListener('mouseleave', () => { cursor = null; render(); });
   addEventListener('keydown', (e) => {
     if (id == null || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
-    const action = editKey({ key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, { busy: !!(grab || moving), selected, canUndo: undo.length > 0, canRedo: redo.length > 0 });
+    const action = editKey({ key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, repeat: e.repeat }, { busy: !!(grab || moving), selected, canUndo: undo.length > 0, canRedo: redo.length > 0 });
     if (!action) return;
     if (action === 'cancel') { grab = null; moving = null; update(); }
     else if (action === 'stop') stop();

@@ -41,12 +41,15 @@ export class ScreenIndex<E> {
     const lo = -MARGIN, hiX = view.width + MARGIN, hiY = view.height + MARGIN;
     for (let i = 0; i < list.length; i++) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      let behind = false;
       for (const p of pointsOf(list[i])) {
         const s = project(p);
-        if (!s) continue;
+        if (!s) { behind = true; continue; }
         if (s.x < x0) x0 = s.x; if (s.x > x1) x1 = s.x;
         if (s.y < y0) y0 = s.y; if (s.y > y1) y1 = s.y;
       }
+      // Partly behind the camera: its visible part may run anywhere on screen (snaps.ts cuts it at the camera).
+      if (behind && x0 <= x1) { x0 = lo; y0 = lo; x1 = hiX; y1 = hiY; }
       if (x0 > x1 || x1 < lo || y1 < lo || x0 > hiX || y0 > hiY) continue;
       this.boxes.set([x0, y0, x1, y1], i * 4);
       const cx0 = cellOf(Math.max(x0, lo)), cx1 = cellOf(Math.min(x1, hiX));

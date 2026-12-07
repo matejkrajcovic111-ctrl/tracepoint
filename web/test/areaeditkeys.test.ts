@@ -25,6 +25,10 @@ describe('keys while editing an area', () => {
     assert.equal(editKey(k('Z', { ctrl: true, shift: true }), { ...idle, canRedo: false }), null);
     assert.equal(editKey(k('z', { ctrl: true }), { ...idle, canRedo: false }), 'undo');
   });
+  it('a held Ctrl+Z (key repeat) never spills over into the drawing undo', () => {
+    assert.equal(editKey({ ...k('z', { ctrl: true }), repeat: true }, { ...idle, canUndo: false }), 'swallow');
+    assert.equal(editKey({ ...k('z', { ctrl: true }), repeat: true }, idle), 'undo');
+  });
   it('Esc cancels a move in progress, else ends editing; other keys pass', () => {
     assert.equal(editKey(k('Escape'), { ...idle, busy: true }), 'cancel');
     assert.equal(editKey(k('Escape'), idle), 'stop');

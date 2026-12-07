@@ -5,14 +5,15 @@
 
 export type EditKeyAction = 'cancel' | 'stop' | 'delete' | 'undo' | 'redo' | 'swallow' | null;
 
-export function editKey(e: { key: string; ctrl: boolean; shift: boolean }, s: { busy: boolean; selected: number | null; canUndo: boolean; canRedo: boolean }): EditKeyAction {
+export function editKey(e: { key: string; ctrl: boolean; shift: boolean; repeat?: boolean }, s: { busy: boolean; selected: number | null; canUndo: boolean; canRedo: boolean }): EditKeyAction {
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') return s.busy ? 'cancel' : 'stop';
   if (e.key === 'Delete' || e.key === 'Backspace') return s.selected != null ? 'delete' : 'swallow';
   if (e.ctrl && (k === 'z' || k === 'y')) {
     if (s.busy) return 'swallow';
     const redo = k === 'y' || e.shift;
-    if (redo ? !s.canRedo : !s.canUndo) return null;
+    // Only a fresh press passes on: a held key must not run on into undoing drawing.
+    if (redo ? !s.canRedo : !s.canUndo) return e.repeat ? 'swallow' : null;
     return redo ? 'redo' : 'undo';
   }
   return null;
