@@ -40,13 +40,6 @@ export const CircleIcon: IconNode = [
   node(12, 12, 4),
 ];
 
-/** Points at the vertices (BV): a plain polyline with point markers on its corners. */
-export const VertexPointsIcon: IconNode = [
-  ['path', { d: 'M3.5 18.5L9 7l6 10 5.5-11.5', ...W, 'stroke-width': '1.3', opacity: '0.7' }],
-  ...([[3.5, 18.5], [9, 7], [15, 17], [20.5, 5.5]] as const).map(([x, y]): IconNode[number] =>
-    ['circle', { cx: String(x), cy: String(y), r: '2.6', class: 'ic-node', 'stroke-width': '1' }]),
-];
-
 /** Intersection: two lines, one ending short (dashed extension), and the point where they cross. */
 export const IntersectionIcon: IconNode = [
   ['path', { d: 'M3 20L21 6', class: 'ic-geo', ...W, 'stroke-width': '2' }],

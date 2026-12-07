@@ -13,15 +13,14 @@ describe('drawing tools', () => {
     assert.equal(t.cancel(), 'exit');
   });
 
-  it('there is no Line tool (Polyline draws lines)', () => {
-    assert.deepEqual([...TOOL_NAMES], ['point', 'polyline', 'circle', 'vertexpoints', 'intersection']);
+  it('there is no Line tool (Polyline draws lines) and no Points-on-vertices tool', () => {
+    assert.deepEqual([...TOOL_NAMES], ['point', 'polyline', 'circle', 'intersection']);
   });
 
   it('the code goes only to single points: Point and Intersection', () => {
     assert.equal(codeFor('point', '618'), '618');
     assert.equal(codeFor('intersection', '618'), '618');
     assert.equal(codeFor('polyline', '618'), undefined);
-    assert.equal(codeFor('vertexpoints', '618'), undefined);
     assert.equal(codeFor('point', ''), undefined);
   });
 

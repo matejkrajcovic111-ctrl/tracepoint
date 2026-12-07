@@ -3,10 +3,10 @@
 
 export type V3 = [number, number, number];
 /**
- * vertexpoints: click lines/polylines to put points on their vertices; intersection: click two lines, a point where
+ * intersection: click two lines, a point where
  * they cross (the controller handles both tools' clicks). There is no Line tool: Polyline draws lines.
  */
-export const TOOL_NAMES = ['point', 'polyline', 'circle', 'vertexpoints', 'intersection'] as const;
+export const TOOL_NAMES = ['point', 'polyline', 'circle', 'intersection'] as const;
 export type ToolName = typeof TOOL_NAMES[number];
 
 /** The code (Tool settings) a new point gets: only single points (Point, Intersection), never vertex points. */
@@ -55,7 +55,6 @@ export class DrawTool {
         this.pts = [];
         return [{ type: 'circle', geometry: { c, r } }];
       }
-      case 'vertexpoints':
       case 'intersection':
         return [];
     }
@@ -98,7 +97,6 @@ export class DrawTool {
 
   prompt(): string {
     if (this.name === 'point') return 'cad.prompt.point';
-    if (this.name === 'vertexpoints') return 'cad.prompt.pickLinework';
     if (this.name === 'intersection') return this.pts.length ? 'cad.intersectSecond' : 'cad.intersectFirst';
     if (this.name === 'circle') return this.pts.length ? 'cad.prompt.radius' : 'cad.prompt.center';
     return this.pts.length ? 'cad.prompt.next' : 'cad.prompt.first';

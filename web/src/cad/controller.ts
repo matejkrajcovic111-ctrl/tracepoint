@@ -30,12 +30,12 @@ import { COMMAND_ALIASES, commandLabel, makeCommand, type Command, type CommandN
 
 export const TOOL_KEYS: Record<ToolName, Key> = {
   point: 'cad.tool.point', polyline: 'cad.tool.polyline', circle: 'cad.tool.circle',
-  vertexpoints: 'cad.tool.vertexpoints', intersection: 'cad.tool.intersection',
+  intersection: 'cad.tool.intersection',
 };
 
 const ALIASES: Record<string, ToolName | 'area' | 'undo' | 'redo'> = {
   PO: 'point', POINT: 'point', PL: 'polyline', PLINE: 'polyline', '3P': 'polyline', '3DPOLY': 'polyline',
-  CI: 'circle', CIRCLE: 'circle', BV: 'vertexpoints', IN: 'intersection', INTERSECT: 'intersection', AREA: 'area', U: 'undo', UNDO: 'undo', REDO: 'redo',
+  CI: 'circle', CIRCLE: 'circle', IN: 'intersection', INTERSECT: 'intersection', AREA: 'area', U: 'undo', UNDO: 'undo', REDO: 'redo',
 };
 
 export interface CadUi {
@@ -237,7 +237,6 @@ export class CadController {
   private onClick(e: MouseEvent, _cloud: V3 | null): boolean {
     if (this.cmd && (this.cmd.phase !== 'select' || this.grip)) { this.commandClick(e); return true; }
     if (!this.tool) return this.selectClick(e);
-    if (this.tool.name === 'vertexpoints') { this.pointsOnLinework(this.local(e)); return true; }
     if (this.tool.name === 'intersection') { this.intersectionClick(this.local(e)); return true; }
     const p = this.resolve(this.local(e))?.p;
     if (!p) { toast(t('cad.noPoint')); return true; }
@@ -429,7 +428,7 @@ export class CadController {
   private typedLength(len: number) {
     const tool = this.tool!;
     const last = tool.pending.at(-1) as V3 | undefined;
-    if (!last || tool.name === 'point' || tool.name === 'vertexpoints') { this.say(t('cad.lengthNeedsStart')); return; }
+    if (!last || tool.name === 'point' || tool.name === 'intersection') { this.say(t('cad.lengthNeedsStart')); return; }
     const p = this.cursor ? lengthPoint(last, this.cursor, len) : null;
     if (!p) { this.say(t('cad.lengthNeedsCursor')); return; }
     const q: V3 = this.ui.aids.qLock != null && tool.name !== 'circle' ? [p[0], p[1], this.ui.aids.qLock] : p;
@@ -494,7 +493,7 @@ export class CadController {
     const pv = this.tool ? this.tool.preview(this.cursor) : null;
     this.renderer.setPreview(pv ? { ...pv, lines: [...pv.lines, ...drop] } : null);
     const from = this.tool?.pending.at(-1) as V3 | undefined;
-    this.showMeasure(this.tool && this.tool.name !== 'vertexpoints' && this.tool.name !== 'intersection' ? from ?? null : null);
+    this.showMeasure(this.tool && this.tool.name !== 'intersection' ? from ?? null : null);
   }
 
   /** The measurement box next to the cursor: from `from` to the cursor. */
@@ -830,17 +829,6 @@ export class CadController {
       if (r.onExtension) this.say(t('cad.intersectOnExtension'));
       this.say(t('cad.intersectFirst'));
     }, (err) => this.fail(err));
-  }
-
-  /** Points on the vertices of the line or polyline under the cursor (those that have none yet). */
-  private pointsOnLinework(px: { x: number; y: number }) {
-    const project = this.view.screenProjector();
-    const hit = pickLinework(this.model.visibleEntities() as Linework[], project, px, 8);
-    if (!hit) { this.say(t('cad.noLinework')); return; }
-    const g = hit.geometry;
-    const pts = vertexPoints(hit.type === 'line' ? [g.a!, g.b!] : g.v!, this.knownPoints());
-    if (!pts.length) { this.say(t('cad.vertexPointsDone')); return; }
-    this.model.createMany(this.pointItems(pts, undefined)).then((made) => this.saidPoints(made), (err) => this.fail(err));
   }
 
   private knownPoints(): V3[] {

@@ -8,7 +8,7 @@ import { STREET_VIEW_MAX_HEIGHT, streetViewAllowed } from './viewer/groundlookup
 import { MAPS_SVG, PEGMAN_SVG, SPOTS_SVG } from './googleicons';
 import {
   AreaIcon, AreasHiddenIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
-  IntersectionIcon, MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon, VertexPointsIcon,
+  IntersectionIcon, MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon,
 } from './cadicons';
 import { polygonCleaner } from './polycleanui';
 import { deletionsController, type CleanBody } from './deletionsui';
@@ -173,7 +173,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const DRAW_TOOLS: { name: ToolName; alias: string; icon: Parameters<typeof icon>[0] }[] = [
     { name: 'point', alias: 'PO', icon: PointIcon },
     { name: 'polyline', alias: 'PL / 3P', icon: PolylineIcon }, { name: 'circle', alias: 'CI', icon: CircleIcon },
-    { name: 'vertexpoints', alias: 'BV', icon: VertexPointsIcon }, { name: 'intersection', alias: 'IN', icon: IntersectionIcon },
+    { name: 'intersection', alias: 'IN', icon: IntersectionIcon },
   ];
   const isMaster = user.role === 'master';
   const panels = PANELS.filter((p) => isMaster || !MASTER_PANELS.has(p.id));
