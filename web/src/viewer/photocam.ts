@@ -125,6 +125,10 @@ export interface Station { scanId: number; key: string; p: V3; photos: Photo[] }
 /** The capture moment of a photo: camera_k/<time>.jpg (fisheye) or camera_k/<time>_<n>.jpg (perspective) → <time>. */
 const momentOf = (name: string) => (name.split('/').pop() ?? name).replace(/\.jpg$/i, '').replace(/_\d+$/, '');
 
+/** Numeric text order (9.5 before 10.5). One collator: localeCompare with options builds one per call, which took
+ *  50 ms for a 16 000-photo project when it opened. */
+const byTime = new Intl.Collator('en', { numeric: true }).compare;
+
 /** Every scan's capture moments, each scan in time order. */
 export function stationsOf(scans: ScanPhotos[]): Station[] {
   const out: Station[] = [];
@@ -135,7 +139,7 @@ export function stationsOf(scans: ScanPhotos[]): Station[] {
       const list = by.get(k);
       if (list) list.push(p); else by.set(k, [p]);
     }
-    const keys = [...by.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    const keys = [...by.keys()].sort(byTime);
     for (const key of keys) {
       const photos = by.get(key)!;
       const p = [0, 1, 2].map((i) => photos.reduce((a, x) => a + x.p[i], 0) / photos.length) as V3;

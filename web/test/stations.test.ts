@@ -23,6 +23,11 @@ describe('stationsOf', () => {
     assert.ok(Math.abs(st[0].p[1] - 0.1) < 1e-9 && Math.abs(st[0].p[2] - 2.1) < 1e-9);
     assert.equal(st[1].key, '20.5');
   });
+
+  it('time order is numeric: 9.5 before 10.5 (not as text)', () => {
+    const scans: ScanPhotos[] = [{ scanId: 1, cameras: { '0': CAM }, photos: [ph('camera_0/10.5_0.jpg', [1, 0, 0]), ph('camera_0/9.5_0.jpg', [0, 0, 0])] }];
+    assert.deepEqual(stationsOf(scans).map((x) => x.key), ['9.5', '10.5']);
+  });
 });
 
 describe('thinStations', () => {
