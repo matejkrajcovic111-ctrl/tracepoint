@@ -16,6 +16,7 @@ import { DEFAULT_POINT_STYLE, type PointShape, type PointStyle } from './pointst
 import type { Grip } from './grips';
 import type { PointView } from '../viewer/pointview';
 import { layerColor } from './aci';
+import { lineweightPx } from './linetypes';
 import type { CadModel } from './model';
 import { nearestK } from './nearestk';
 import type { Preview } from './tools';
@@ -151,6 +152,9 @@ export class CadRenderer {
   private readonly pointMat: PointsMaterial;
   private readonly markMat: PointsMaterial;
   private lines: LineSegments2 | null = null;
+  /** LWT on: the lines of each other width (px), with a material per width; the usual 2 px stay in `lines`. */
+  private weighted = new Map<number, { mat: LineMaterial; obj: LineSegments2 | null }>();
+  private showLineweights = false;
   private points: Points | null = null;
   private pendingPoints: Points | null = null;
   /** Q-Lock: a faint blue level plane at the locked height, in the cloud's scene so it cuts through the cloud. */
@@ -235,12 +239,19 @@ export class CadRenderer {
     requestAnimationFrame(() => { this.refreshQueued = false; this.refresh(); });
   }
 
+  /** LWT: draw lines with their layer's lineweight (lineweightPx), or all at the usual width. */
+  setLineweights(on: boolean) {
+    if (on === this.showLineweights) return;
+    this.showLineweights = on;
+    this.refresh();
+  }
+
   /** Rebuild the drawing from the model (also after a theme change: colour 7 flips). */
   refresh() {
     this.view.invalidate();
     const th = theme();
-    const pos: number[] = [];
-    const col: number[] = [];
+    // Lines grouped by screen width; 2 px (Default, or LWT off) is the usual material.
+    const byWidth = new Map<number, { pos: number[]; col: number[] }>([[2, { pos: [], col: [] }]]);
     const pPos: number[] = [];
     const pCol: number[] = [];
     const c = new Color();
@@ -254,13 +265,33 @@ export class CadRenderer {
         pCol.push(c.r, c.g, c.b);
         continue;
       }
+      const px = this.showLineweights && l ? lineweightPx(l.lineweight) : 2;
+      let bucket = byWidth.get(px);
+      if (!bucket) byWidth.set(px, bucket = { pos: [], col: [] });
       for (const [a, b] of segmentsOf(e)) {
         const sa = this.view.toScene(a), sb = this.view.toScene(b);
-        pos.push(sa.x, sa.y, sa.z, sb.x, sb.y, sb.z);
-        col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+        bucket.pos.push(sa.x, sa.y, sa.z, sb.x, sb.y, sb.z);
+        bucket.col.push(c.r, c.g, c.b, c.r, c.g, c.b);
       }
     }
-    this.replace('lines', pos.length ? this.segments(pos, col, this.lineMat, 20) : null);
+    const usual = byWidth.get(2)!;
+    this.replace('lines', usual.pos.length ? this.segments(usual.pos, usual.col, this.lineMat, 20) : null);
+    for (const [px, w] of this.weighted) {
+      if (w.obj) { this.group.remove(w.obj); w.obj.geometry.dispose(); w.obj = null; }
+      if (!byWidth.has(px)) { w.mat.dispose(); this.weighted.delete(px); }
+    }
+    for (const [px, b] of byWidth) {
+      if (px === 2 || !b.pos.length) continue;
+      let w = this.weighted.get(px);
+      if (!w) {
+        const mat = new LineMaterial({ linewidth: px, vertexColors: true, depthTest: false, depthWrite: false });
+        mat.alphaToCoverage = this.lineMat.alphaToCoverage;
+        mat.resolution.copy(this.lineMat.resolution);
+        this.weighted.set(px, w = { mat, obj: null });
+      }
+      w.obj = this.segments(b.pos, b.col, w.mat, 20);
+      this.group.add(w.obj);
+    }
     this.replace('points', pPos.length ? this.pointsObject(pPos, pCol, this.pointMat, 21) : null);
     this.labelPick = 0; // re-choose labels on the next frame
     this.hoverKey = '?'; this.setHover(null); // the highlighted object may have changed or gone
@@ -398,6 +429,8 @@ export class CadRenderer {
   dispose() {
     this.offFrame();
     for (const k of ['lines', 'points', 'preview', 'measure', 'measureMarks', 'mark', 'hover', 'hoverMarks', 'selection', 'gripMarks', 'activeMark', 'pendingPoints'] as const) this.replace(k, null);
+    for (const w of this.weighted.values()) { if (w.obj) { this.group.remove(w.obj); w.obj.geometry.dispose(); } w.mat.dispose(); }
+    this.weighted.clear();
     this.setQPlane(null);
     this.group.removeFromParent();
     this.labelHost.remove();
@@ -428,6 +461,7 @@ export class CadRenderer {
   private frame() {
     const { width, height } = this.view.viewportSize();
     this.lineMat.resolution.set(width, height);
+    for (const w of this.weighted.values()) w.mat.resolution.set(width, height);
     this.previewMat.resolution.set(width, height);
     this.cutMat.resolution.set(width, height);
     this.measureMat.resolution.set(width, height);

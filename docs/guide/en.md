@@ -180,6 +180,7 @@ All in the status bar:
 - **Q-LOCK**: hold `Q` to keep the height under the cursor; a faint blue plane shows that height through the cloud
   and the following clicks land on it.
 - **F8**: polyline segments at 90° to the previous one.
+- **LWT**: lines drawn as thick as their layer's **Lineweight** (Layers panel); off, every line is drawn alike.
 - **Typed length**: while drawing, type a number and `Enter`: the next point goes that plan distance toward the
   cursor (for a circle: the radius).
 - **Measuring at the cursor**: while drawing and moving grips, the plan length (d), 3D length (s), height difference

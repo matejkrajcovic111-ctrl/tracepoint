@@ -604,6 +604,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       needle.style.transform = `rotate(${a.toFixed(1)}deg)`;
     });
     cadRenderer = new CadRenderer(view, cad);
+    cadRenderer.setLineweights(aids.lwt);
+    aids.onChange(() => cadRenderer?.setLineweights(aids.lwt));
     cadRenderer.setLabelParts(cadSettings.labelParts);
     cadRenderer.setLabelSize(cadSettings.labelTextSize);
     cadRenderer.setPointStyle(cadSettings.points);

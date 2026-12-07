@@ -176,6 +176,7 @@ Všetko v stavovom riadku:
 - **Q-LOCK**: podržte `Q` a výška pod kurzorom sa zamkne; jemná modrá rovina ukazuje túto výšku v mračne a ďalšie
   kliky padnú na ňu.
 - **F8**: úseky lomenej čiary kolmo (90°) na predchádzajúci.
+- **LWT**: čiary hrubé podľa **hrúbky čiary** ich vrstvy (panel Vrstvy); vypnuté, všetky čiary rovnako.
 - **Zadaná dĺžka**: počas kreslenia napíšte číslo a `Enter`: ďalší bod padne v tejto vodorovnej vzdialenosti smerom ku
   kurzoru (pri kružnici: polomer).
 - **Meranie pri kurzore**: pri kreslení a posúvaní úchopov vodorovná dĺžka (d), 3D dĺžka (s), prevýšenie (Δh) a sklon
