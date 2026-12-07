@@ -10,6 +10,8 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Entity, V3 } from '../api';
 import { pointLabel, type LabelParts } from './vertexpoints';
+import { declutter, type Box } from './declutter';
+import { classicUi } from '../uimode';
 import { measureLabels, type MeasureParts } from './measure';
 import { t } from '../i18n';
 import { DEFAULT_POINT_STYLE, type PointShape, type PointStyle } from './pointstyle';
@@ -471,20 +473,43 @@ export class CadRenderer {
     const now = performance.now();
     if (now - this.labelPick > 250) { this.labelPick = now; this.chooseLabels(); }
     const project = this.view.screenProjector();
+    // Simpler interface: a label that would cover one already shown is left out (live measurements first, then the
+    // point labels nearest-first, then saved measurements). Boxes estimated from the text: monospace, known size.
+    const tidy = !classicUi();
+    const size = this.labelSize;
+    const textBox = (el: HTMLElement) => {
+      const lines = (el.textContent ?? '').split('\n');
+      return { w: Math.max(...lines.map((x) => x.length)) * size * 0.62 + 4, h: lines.length * size * 1.25 + 2 };
+    };
+    type Spot = { el: HTMLElement; tf: string | null; box: Box | null };
+    const spots: Spot[] = [];
+    for (const l of this.measureLabels) {
+      const s = project(l.p);
+      const ok = s && !(s.x < -80 || s.y < -20 || s.x > width + 80 || s.y > height + 20);
+      const tf = ok ? `translate(calc(${Math.round(s.x)}px - 50%), calc(${Math.round(s.y)}px - 100% - 8px))` : null;
+      if (ok && tidy) { const d = textBox(l.el); spots.push({ el: l.el, tf, box: { x0: s.x - d.w / 2, y0: s.y - d.h - 8, x1: s.x + d.w / 2, y1: s.y - 8 } }); }
+      else spots.push({ el: l.el, tf, box: null });
+    }
+    const forced = spots.length;
     for (const l of this.labels) {
       const s = project(l.p);
-      if (!s || !l.el.textContent || s.x < -50 || s.y < -20 || s.x > width + 50 || s.y > height + 20) { place(l.el, null); continue; }
+      const ok = s && l.el.textContent && !(s.x < -50 || s.y < -20 || s.x > width + 50 || s.y > height + 20);
       // Next to the point, above it: the first line's bottom just over the point (scales with the text size).
-      place(l.el, `translate(${Math.round(s.x + 6 + this.labelSize * 0.2)}px, ${Math.round(s.y - this.labelSize * 1.6)}px)`);
+      const x = ok ? Math.round(s.x + 6 + size * 0.2) : 0, y = ok ? Math.round(s.y - size * 1.6) : 0;
+      if (!ok) { spots.push({ el: l.el, tf: null, box: null }); continue; }
+      const d = textBox(l.el);
+      spots.push({ el: l.el, tf: `translate(${x}px, ${y}px)`, box: { x0: x, y0: y, x1: x + d.w, y1: y + d.h } });
     }
-    // The measured numbers: centred just above their spot (however many lines they have).
-    for (const list of [this.measureLabels, this.savedTags]) {
-      for (const l of list) {
-        const s = project(l.p);
-        if (!s || s.x < -80 || s.y < -20 || s.x > width + 80 || s.y > height + 20) { place(l.el, null); continue; }
-        place(l.el, `translate(calc(${Math.round(s.x)}px - 50%), calc(${Math.round(s.y)}px - 100% - 8px))`);
-      }
+    for (const l of this.savedTags) {
+      const s = project(l.p);
+      const ok = s && !(s.x < -80 || s.y < -20 || s.x > width + 80 || s.y > height + 20);
+      if (!ok) { spots.push({ el: l.el, tf: null, box: null }); continue; }
+      const d = textBox(l.el);
+      spots.push({ el: l.el, tf: `translate(calc(${Math.round(s.x)}px - 50%), calc(${Math.round(s.y)}px - 100% - 8px))`,
+        box: { x0: s.x - d.w / 2, y0: s.y - d.h - 8, x1: s.x + d.w / 2, y1: s.y - 8 } });
     }
+    const keep = tidy ? declutter(spots.map((x) => (x.tf ? x.box : null))) : null;
+    spots.forEach((x, i) => place(x.el, x.tf && (!keep || keep[i] || (i < forced)) ? x.tf : null));
   }
 
   private chooseLabels() {
