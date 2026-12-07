@@ -163,6 +163,7 @@ Type a command in the command line and press `Enter`, or use the **Draw** menu o
 | `PL` or `3P` | 3D polyline; `Enter` finishes, `C` closes |
 | `CI` | circle: centre, then radius |
 | `BV` | points on the vertices of existing lines and polylines |
+| `IN` | intersection: click two lines, a point where they cross in plan, also on their extensions (height along the first line) |
 | `U` / `REDO` | undo / redo your own steps (`Ctrl+Z` / `Ctrl+Y`) |
 
 The **Tool** panel shows the active tool. For points it holds the **Point code**: each point gets the next of your

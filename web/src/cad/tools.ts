@@ -34,6 +34,10 @@ export class DrawTool {
   /** Points clicked so far for the object in progress. */
   get pending(): readonly V3[] { return this.pts; }
 
+  /** Intersection: the first line's segment once picked (shown until the second is picked or Esc). */
+  get first(): [V3, V3] | null { return this.name === 'intersection' && this.pts.length === 2 ? [this.pts[0], this.pts[1]] : null; }
+  setFirst(seg: [V3, V3] | null) { this.pts = seg ? [seg[0], seg[1]] : []; }
+
   click(p: V3): Commit[] {
     switch (this.name) {
       case 'point':
@@ -88,7 +92,7 @@ export class DrawTool {
     }
     for (let i = 1; i < this.pts.length; i++) lines.push([this.pts[i - 1], this.pts[i]]);
     const last = this.pts[this.pts.length - 1];
-    if (last && cursor && this.name !== 'point') lines.push([last, cursor]);
+    if (last && cursor && this.name !== 'point' && this.name !== 'intersection') lines.push([last, cursor]);
     return { lines };
   }
 

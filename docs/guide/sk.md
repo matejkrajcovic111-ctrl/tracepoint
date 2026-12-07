@@ -160,6 +160,7 @@ funguje ako `Enter`, `Esc` ruší, `Backspace` v lomenej čiare zmaže posledný
 | `PL` alebo `3P` | 3D lomená čiara; `Enter` ukončí, `C` uzavrie |
 | `CI` | kružnica: stred, potom polomer |
 | `BV` | body do vrcholov existujúcich čiar a lomených čiar |
+| `IN` | priesečník: kliknite na dve čiary, bod vznikne v ich priesečníku v pôdoryse, aj na predĺžení (výška pozdĺž prvej čiary) |
 | `U` / `REDO` | späť / znova (vaše vlastné kroky; `Ctrl+Z` / `Ctrl+Y`) |
 
 Panel **Nástroj** ukazuje aktívny nástroj. Pri bodoch drží **Kód bodu**: každý bod dostane ďalšie z vašich čísel

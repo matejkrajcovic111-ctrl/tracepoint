@@ -24,7 +24,8 @@ import type { PointView } from '../viewer/pointview';
 import type { CadModel } from './model';
 import { segmentsOf, type CadRenderer } from './render';
 import { codeFor, DrawTool, type Commit, type ToolName } from './tools';
-import { nextNumbers, pickLinework, vertexPoints, type Linework } from './vertexpoints';
+import { nextNumbers, pickLinework, pickSegment, vertexPoints, type Linework } from './vertexpoints';
+import { intersect } from './intersect';
 import { COMMAND_ALIASES, commandLabel, makeCommand, type Command, type CommandName, type Step } from './commands';
 
 export const TOOL_KEYS: Record<ToolName, Key> = {
@@ -237,6 +238,7 @@ export class CadController {
     if (this.cmd && (this.cmd.phase !== 'select' || this.grip)) { this.commandClick(e); return true; }
     if (!this.tool) return this.selectClick(e);
     if (this.tool.name === 'vertexpoints') { this.pointsOnLinework(this.local(e)); return true; }
+    if (this.tool.name === 'intersection') { this.intersectionClick(this.local(e)); return true; }
     const p = this.resolve(this.local(e))?.p;
     if (!p) { toast(t('cad.noPoint')); return true; }
     this.commit(this.tool.click(p));
@@ -492,7 +494,7 @@ export class CadController {
     const pv = this.tool ? this.tool.preview(this.cursor) : null;
     this.renderer.setPreview(pv ? { ...pv, lines: [...pv.lines, ...drop] } : null);
     const from = this.tool?.pending.at(-1) as V3 | undefined;
-    this.showMeasure(this.tool && this.tool.name !== 'vertexpoints' ? from ?? null : null);
+    this.showMeasure(this.tool && this.tool.name !== 'vertexpoints' && this.tool.name !== 'intersection' ? from ?? null : null);
   }
 
   /** The measurement box next to the cursor: from `from` to the cursor. */
@@ -803,6 +805,31 @@ export class CadController {
       const props = code ? { code } : undefined;
       this.model.create(c.type, c.geometry, props).then((e) => this.saidPoints([e]), (err) => this.fail(err));
     }
+  }
+
+  /** Intersection tool: the first click picks a line (segment), the second one makes the point where they cross. */
+  private intersectionClick(px: { x: number; y: number }) {
+    const tool = this.tool!;
+    const project = this.view.screenProjector();
+    const hit = pickLinework(this.nearCursor(px, 8) as Linework[], project, px, 8);
+    const seg = hit ? pickSegment(hit, project, px) : null;
+    if (!seg) { this.say(t('cad.noLinework')); return; }
+    const first = tool.first;
+    if (!first) { tool.setFirst(seg); this.say(t('cad.intersectSecond')); this.updatePreview(); return; }
+    const same = (a: V3, b: V3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+    if ((same(first[0], seg[0]) && same(first[1], seg[1])) || (same(first[0], seg[1]) && same(first[1], seg[0]))) {
+      this.say(t('cad.intersectSame')); return;
+    }
+    const r = intersect(first, seg);
+    if ('error' in r) { this.say(t(r.error === 'parallel' ? 'cad.intersectParallel' : 'cad.intersectFar')); return; }
+    tool.setFirst(null);
+    this.updatePreview();
+    const code = codeFor('intersection', this.ui.pointCode());
+    this.model.create('point', { p: r.p }, code ? { code } : undefined).then((e) => {
+      this.saidPoints([e]);
+      if (r.onExtension) this.say(t('cad.intersectOnExtension'));
+      this.say(t('cad.intersectFirst'));
+    }, (err) => this.fail(err));
   }
 
   /** Points on the vertices of the line or polyline under the cursor (those that have none yet). */

@@ -47,6 +47,14 @@ export const VertexPointsIcon: IconNode = [
     ['circle', { cx: String(x), cy: String(y), r: '2.6', class: 'ic-node', 'stroke-width': '1' }]),
 ];
 
+/** Intersection: two lines, one ending short (dashed extension), and the point where they cross. */
+export const IntersectionIcon: IconNode = [
+  ['path', { d: 'M3 20L21 6', class: 'ic-geo', ...W, 'stroke-width': '2' }],
+  ['path', { d: 'M5 4l5.5 6.5', class: 'ic-geo', ...W, 'stroke-width': '2' }],
+  ['path', { d: 'M10.5 10.5l3 3.5', ...W, 'stroke-width': '1.3', 'stroke-dasharray': '1.8 1.6' }],
+  ['circle', { cx: '14.1', cy: '12.9', r: '2.6', class: 'ic-node', 'stroke-width': '1' }],
+];
+
 /** Trim: the part beyond the cutting edge goes (red, dashed). */
 export const TrimIcon: IconNode = [
   ['path', { d: 'M10 3v18', ...W }],

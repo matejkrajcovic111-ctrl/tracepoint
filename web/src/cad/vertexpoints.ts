@@ -58,6 +58,19 @@ export function pickLinework<E extends Linework>(entities: Iterable<E>, project:
   return best;
 }
 
+/** The segment of `e` (a line, or one polyline segment) nearest the cursor on screen; null if none projects. */
+export function pickSegment(e: Linework, project: (p: V3) => Px | null, cursor: Px): [V3, V3] | null {
+  let best: [V3, V3] | null = null;
+  let bestD = Infinity;
+  for (const s of segmentsOfLinework(e)) {
+    const pa = project(s[0]), pb = project(s[1]);
+    if (!pa || !pb) continue;
+    const d = distToSegment(cursor, pa, pb);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return best;
+}
+
 /** Round half up on the decimal value (like the TXT export). */
 function fixed(v: number, places: number) {
   const k = 10 ** places;

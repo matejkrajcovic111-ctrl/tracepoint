@@ -65,6 +65,19 @@ describe('drawing tools', () => {
     assert.deepEqual(l.pending, [A]);
   });
 
+  it('intersection: keeps the first line, shows it, Esc drops it before leaving', () => {
+    const t = new DrawTool('intersection');
+    assert.equal(t.prompt(), 'cad.intersectFirst');
+    assert.equal(t.first, null);
+    t.setFirst([A, B]);
+    assert.deepEqual(t.first, [A, B]);
+    assert.equal(t.prompt(), 'cad.intersectSecond');
+    assert.deepEqual(t.preview(C).lines, [[A, B]], 'the first line only, no rubber band to the cursor');
+    assert.equal(t.cancel(), 'cancelled');
+    assert.equal(t.first, null);
+    assert.equal(t.cancel(), 'exit');
+  });
+
   it('Esc drops what is pending first, then leaves the tool', () => {
     const t = new DrawTool('polyline');
     t.click(A);
