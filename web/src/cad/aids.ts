@@ -1,7 +1,9 @@
 // Drawing aids state and their status-bar chips: object snaps (each on/off, F3 all), F8, and the Q-Lock state.
 // Switches follow the user; Q-Lock lasts while Q is held.
 import { h } from '../dom';
-import { t, type Key } from '../i18n';
+import { getLang, t, type Key } from '../i18n';
+import { classicUi } from '../uimode';
+import { chipCode, chipLabel, type ChipKind } from './chiplabels';
 import { getPref, setPref } from '../prefs';
 import { SNAP_KINDS, type SnapKind, type SnapSet } from './snaps';
 
@@ -44,12 +46,16 @@ export class DrawAids {
   private render() {
     const chip = (label: string, on: boolean, title: string, onclick: () => void, extra = '') =>
       h('button', { class: `chip${on ? ' on' : ''}${extra}`, type: 'button', title, onclick, 'aria-pressed': String(on) }, label);
+    // Simpler Slovak interface: Slovak names on the switches, the AutoCAD code in the hover text.
+    const classic = classicUi(), lang = getLang();
+    const name = (k: ChipKind) => chipLabel(k, classic, lang);
+    const code = (k: ChipKind) => (name(k) === chipCode(k) ? '' : ` (${chipCode(k)})`);
     this.element.replaceChildren(
       h('span', { class: 'snap-chips' }, ...SNAP_KINDS.map((k) =>
-        chip(k.toUpperCase(), this.snaps[k], `${t(`snap.${k}` as Key)} · F3`, () => this.toggleSnap(k)))),
-      chip(this.qLock != null ? `Q-LOCK  Z ${this.qLock.toFixed(3)}` : 'Q-LOCK', this.qLock != null, t('aids.qlock'), () => {},
+        chip(name(k), this.snaps[k], `${t(`snap.${k}` as Key)}${code(k)} · F3`, () => this.toggleSnap(k)))),
+      chip(this.qLock != null ? `${name('qlock')}  Z ${this.qLock.toFixed(3)}` : name('qlock'), this.qLock != null, `${t('aids.qlock')}${code('qlock')}`, () => {},
         this.qLock != null ? ' passive qlock-on' : ' passive'),
-      chip('F8', this.ortho, t('aids.ortho'), () => this.toggleOrtho()),
-      chip('LWT', this.lwt, t('aids.lwt'), () => this.toggleLwt()));
+      chip(name('f8'), this.ortho, `${t('aids.ortho')}${code('f8')}`, () => this.toggleOrtho()),
+      chip(name('lwt'), this.lwt, `${t('aids.lwt')}${code('lwt')}`, () => this.toggleLwt()));
   }
 }

@@ -993,7 +993,7 @@ export const sk: Partial<Record<keyof typeof en, string>> = {
   'display.noNormals': 'Žiadny zobrazený sken zatiaľ nemá normály, preto sa nič netieňuje.',
   'display.smoothEdges': 'Hladké hrany',
   'display.smoothEdgesHint': 'Vyhladí okraje čiar a bodov (ako 3Dsurvey). Pri zmene sa stránka znova načíta; na slabých počítačoch môže spomaliť.',
-  'display.edl': 'Eye-Dome Lighting',
+  'display.edl': 'Tieňovanie hrán (EDL)',
   'display.edlOn': 'Tieňovať hrany (EDL)',
   'display.parcels': 'Kataster',
   'display.parcelsOn': 'Parcely (C-KN)',
