@@ -18,11 +18,10 @@ const MAX_LABELS = 300;
 /** A parcel's number shows when the parcel is at least this wide on screen (px). */
 const LABEL_MIN_PX = 40;
 const POLL_MS = 4000;
-/** As the server's MARGIN: parcels are fetched this far around each scan. */
-const MARGIN = 30;
 
 export class ParcelLayer {
   private on = false;
+  private range: number;
   private parcels: Parcel[] = [];
   private status: 'off' | 'loading' | 'ready' | 'error' = 'ready';
   private error: string | null = null;
@@ -43,7 +42,11 @@ export class ParcelLayer {
     this.note.className = 'parcel-note';
     this.note.hidden = true;
     view.element.append(this.labelHost, this.note);
-    view.onDisplayChanged((d) => this.setOn(d.parcels));
+    this.range = view.displaySettings().parcelRange;
+    view.onDisplayChanged((d) => {
+      if (d.parcelRange !== this.range) { this.range = d.parcelRange; void this.refresh(); }
+      this.setOn(d.parcels);
+    });
     // A ground surface arrived: lay the lines on it.
     view.onScansChanged(() => { if (this.on && this.view.readyGroundGrids().length !== this.groundsDrawn) this.build(); });
     this.offFrame = view.onFrame(() => this.frame());
@@ -65,7 +68,7 @@ export class ParcelLayer {
     const token = ++this.token;
     window.clearTimeout(this.poll);
     try {
-      const r = await api.getParcels(this.projectId);
+      const r = await api.getParcels(this.projectId, this.range);
       if (token !== this.token || !this.on) return;
       this.status = r.status === 'off' ? 'off' : r.error && !r.parcels.length ? 'error' : r.status;
       this.error = r.error;
@@ -101,7 +104,8 @@ export class ParcelLayer {
     this.lines.renderOrder = 1;
     this.lines.frustumCulled = false;
     this.view.overlay.add(this.lines);
-    const near = this.view.loadedScans().map((s) => ({ min: [s.min[0] - MARGIN, s.min[1] - MARGIN], max: [s.max[0] + MARGIN, s.max[1] + MARGIN] }));
+    const M = this.range;
+    const near = this.view.loadedScans().map((s) => ({ min: [s.min[0] - M, s.min[1] - M], max: [s.max[0] + M, s.max[1] + M] }));
     for (const p of this.parcels) {
       if (!p.label) continue;
       const at = labelPoint(p, near);

@@ -38,6 +38,8 @@ export interface DisplaySettings {
   sky: Sky;
   /** Cadastre parcels (C-KN) around the clouds, laid on the ground. */
   parcels: boolean;
+  /** How far around the scans the parcels reach (metres, PARCEL_RANGES). */
+  parcelRange: ParcelRange;
   /** Shading by the points' normals, like 3Dsurvey (scans that have normals). */
   shading: boolean;
   /** How much a surface turning away from the view darkens (3Dsurvey's shade factor), 0…1. */
@@ -50,6 +52,9 @@ export const SHAPES: Shape[] = ['square', 'round', 'paraboloid'];
 export const SIZE_MODES: SizeMode[] = ['adaptive', 'fixed'];
 export const COLOR_MODES: ColorMode[] = ['rgb', 'height', 'intensity', 'classification', 'scan', 'time'];
 export const HEIGHT_BANDS = [0, 0.1, 0.25, 0.5, 1, 2] as const;
+/** Parcel range choices (metres around the scans); the server accepts 30–500. */
+export const PARCEL_RANGES = [30, 100, 250, 500] as const;
+export type ParcelRange = typeof PARCEL_RANGES[number];
 export const HEIGHT_FROM: HeightFrom[] = ['sea', 'ground'];
 export const SKIES: Sky[] = ['theme', 'black', 'darkgrey', 'grey', 'white', 'gradient'];
 export const BUDGET_RANGE = { min: 1, max: 30, step: 1 } as const;
@@ -77,6 +82,7 @@ export const DEFAULT_DISPLAY: Readonly<DisplaySettings> = Object.freeze({
   heightFrom: 'sea',
   sky: 'theme',
   parcels: false,
+  parcelRange: 100,
   smoothEdges: true,
   shading: true,
   shadeStrength: 0.8,
@@ -108,6 +114,7 @@ export function normalizeDisplay(raw: unknown): DisplaySettings {
     heightFrom: oneOf(r.heightFrom, HEIGHT_FROM, d.heightFrom),
     sky: oneOf(r.sky, SKIES, d.sky),
     parcels: typeof r.parcels === 'boolean' ? r.parcels : d.parcels,
+    parcelRange: oneOf(r.parcelRange, PARCEL_RANGES as readonly number[], d.parcelRange) as ParcelRange,
     smoothEdges: typeof r.smoothEdges === 'boolean' ? r.smoothEdges : d.smoothEdges,
     shading: typeof r.shading === 'boolean' ? r.shading : d.shading,
     shadeStrength: clamp(r.shadeStrength, SHADE_RANGE, d.shadeStrength),

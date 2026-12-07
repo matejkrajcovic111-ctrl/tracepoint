@@ -13,7 +13,7 @@ import {
 import { compressJson, serveWebApp } from './lib/compress.js';
 import { areasTouching, octreeVersion, scanDir } from './lib/convert.js';
 import { createGroundGrids } from './lib/groundgrid.js';
-import { createParcelStore, parcelsNear, tilesFor } from './lib/parcels.js';
+import { createParcelStore, parcelRange, parcelsNear, tilesFor } from './lib/parcels.js';
 import { validateBox, validatePolygons } from './lib/clean.js';
 import { addDeletion, autoApplyDue, autoSetting, forgetScan, markAutoRun, MAX_PENDING, pendingFor, pendingInProject, setAutoSetting, validTime } from './lib/deletions.js';
 import { NOISE_LEVELS } from './lib/denoise.js';
@@ -502,15 +502,17 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
   }));
 
   const deletionsChanged = (projectId) => live?.send((u) => canSeeProject(u, projectId), { type: 'deletions', projectId });
-  // Cadastre parcels (C-KN) near the project's scans (extent + 30 m), for orientation; fetched in the background.
+  // Cadastre parcels (C-KN) near the project's scans (extent + ?range= metres, 30–500, 100 by default), for
+  // orientation; fetched in the background.
   app.get('/api/projects/:id/parcels', wrap((req, res) => {
     const p = visibleProject(req, req.params.id);
     const extents = db.prepare(`SELECT min_x, min_y, max_x, max_y FROM scans
       WHERE project_id = ? AND status = 'ready' AND deleted_at IS NULL AND min_x IS NOT NULL`).all(p.id)
       .map((s) => ({ min: [s.min_x, s.min_y], max: [s.max_x, s.max_y] }));
-    const r = parcels.get(tilesFor(extents));
+    const range = parcelRange(req.query.range);
+    const r = parcels.get(tilesFor(extents, range));
     if (r.off) return res.json({ status: 'off', parcels: [], pending: 0, error: null });
-    res.json({ status: r.pending ? 'loading' : 'ready', parcels: parcelsNear(r.parcels, extents), pending: r.pending, error: r.error });
+    res.json({ status: r.pending ? 'loading' : 'ready', parcels: parcelsNear(r.parcels, extents, range), pending: r.pending, error: r.error });
   }));
   app.get('/api/projects/:id/deletions', wrap((req, res) => {
     const p = visibleProject(req, req.params.id);

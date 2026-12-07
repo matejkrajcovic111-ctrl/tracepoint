@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  attributeRange, availableColorModes, DEFAULT_DISPLAY, detailToNodePixels, effectiveColorMode, HEIGHT_BANDS, normalizeDisplay, SCAN_PALETTE,
+  attributeRange, availableColorModes, DEFAULT_DISPLAY, detailToNodePixels, effectiveColorMode, HEIGHT_BANDS, normalizeDisplay, PARCEL_RANGES, SCAN_PALETTE,
   scanColor, type AttrInfo,
 } from '../src/viewer/display.ts';
 
@@ -19,8 +19,16 @@ describe('normalizeDisplay', () => {
   });
 
   it('keeps valid values', () => {
-    const s = { shape: 'paraboloid', size: 2.5, sizeMode: 'fixed', budget: 17, detail: 2.5, denseView: false, edl: false, edlStrength: 1, edlRadius: 2, color: 'intensity', brightness: 0.35, hiddenClasses: [3, 5], heightBand: 0.5, heightFrom: 'ground', sky: 'gradient', parcels: true, smoothEdges: false, shading: false, shadeStrength: 0.5 };
+    const s = { shape: 'paraboloid', size: 2.5, sizeMode: 'fixed', budget: 17, detail: 2.5, denseView: false, edl: false, edlStrength: 1, edlRadius: 2, color: 'intensity', brightness: 0.35, hiddenClasses: [3, 5], heightBand: 0.5, heightFrom: 'ground', sky: 'gradient', parcels: true, parcelRange: 250, smoothEdges: false, shading: false, shadeStrength: 0.5 };
     assert.deepEqual(normalizeDisplay(s), s);
+  });
+
+  it('parcel range: 30, 100, 250 or 500 m, 100 by default and for anything else', () => {
+    assert.equal(DEFAULT_DISPLAY.parcelRange, 100);
+    assert.equal(normalizeDisplay({ parcelRange: 500 }).parcelRange, 500);
+    assert.equal(normalizeDisplay({ parcelRange: 77 }).parcelRange, 100);
+    assert.equal(normalizeDisplay({ parcelRange: 'x' }).parcelRange, 100);
+    assert.deepEqual([...PARCEL_RANGES], [30, 100, 250, 500]);
   });
 
   it('has no Smooth surfaces setting any more (an old saved "smooth" is dropped)', () => {

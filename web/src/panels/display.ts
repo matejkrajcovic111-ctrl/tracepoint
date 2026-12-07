@@ -5,7 +5,7 @@ import { clearPref, flushPrefs, getPref, setPref } from '../prefs';
 import { h, note } from '../dom';
 import { t, type Key } from '../i18n';
 import {
-  BRIGHTNESS_RANGE, BUDGET_RANGE, COLOR_MODES, DETAIL_RANGE, DEFAULT_DISPLAY, EDL_RADIUS_RANGE, EDL_STRENGTH_RANGE, HEIGHT_BANDS, HEIGHT_FROM, SHADE_RANGE, SKIES, normalizeDisplay, SHAPES, SIZE_MODES,
+  BRIGHTNESS_RANGE, BUDGET_RANGE, COLOR_MODES, DETAIL_RANGE, DEFAULT_DISPLAY, EDL_RADIUS_RANGE, EDL_STRENGTH_RANGE, HEIGHT_BANDS, HEIGHT_FROM, PARCEL_RANGES, SHADE_RANGE, SKIES, normalizeDisplay, SHAPES, SIZE_MODES,
   SIZE_RANGE, type DisplaySettings,
 } from '../viewer/display';
 import type { PointView } from '../viewer/pointview';
@@ -145,7 +145,9 @@ export class DisplayPanel {
           slider(t('display.edlStrength'), s.edlStrength, EDL_STRENGTH_RANGE, (v) => v.toFixed(2), (v) => this.set('edlStrength', v), !s.edl),
           slider(t('display.edlRadius'), s.edlRadius, EDL_RADIUS_RANGE, (v) => v.toFixed(1), (v) => this.set('edlRadius', v), !s.edl)),
         section(t('display.parcels'),
-          h('label', { class: 'check' }, parcelsToggle, h('span', {}, t('display.parcelsOn')))),
+          h('label', { class: 'check' }, parcelsToggle, h('span', {}, t('display.parcelsOn'))),
+          h('div', { class: 'field' }, h('span', {}, t('display.parcelRange')),
+            seg(PARCEL_RANGES, s.parcelRange, (v) => `${v} m`, (v) => this.set('parcelRange', v)))),
         section(t('display.sky'),
           seg(SKIES, s.sky, (v) => t(`display.sky.${v}` as Key), (v) => this.set('sky', v))),
         section(t('display.quality'),

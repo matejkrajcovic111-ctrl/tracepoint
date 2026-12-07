@@ -294,7 +294,7 @@ export const api = {
   cleanScans: (projectId: number, b: { scanIds: number[]; mode: 'keep' | 'remove'; box?: { center: number[]; size: number[]; yaw: number }; polygons?: { m: number[]; poly: [number, number][] }[] }) =>
     request<{ deletion: PendingDeletion }>('POST', `/api/projects/${projectId}/clean`, b),
   /** Instant cleaning: the project's pending deletions (hidden at once, applied to the scans later). */
-  getParcels: (projectId: number) => request<ParcelAnswer>('GET', `/api/projects/${projectId}/parcels`),
+  getParcels: (projectId: number, range: number) => request<ParcelAnswer>('GET', `/api/projects/${projectId}/parcels?range=${range}`),
   listDeletions: (projectId: number) => request<{ deletions: PendingDeletion[] }>('GET', `/api/projects/${projectId}/deletions`),
   undoDeletion: (projectId: number, id: number) => request<void>('DELETE', `/api/projects/${projectId}/deletions/${id}`),
   applyDeletions: (projectId: number) => request<{ scanIds: number[] }>('POST', `/api/projects/${projectId}/deletions/apply`, {}),

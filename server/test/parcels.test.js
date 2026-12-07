@@ -2,7 +2,7 @@
 // parcels near a project's scans (extent + 30 m). Corner coordinates are kept exactly as the cadastre sends them.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MARGIN, parcelsNear, parseFeatures, tileBox, tilesFor } from '../lib/parcels.js';
+import { MARGIN, parcelRange, parcelsNear, parseFeatures, tileBox, tilesFor } from '../lib/parcels.js';
 
 const feature = (ref, label, geometry, point) => ({
   type: 'Feature', id: `CP.${ref}`, geometry,
@@ -52,6 +52,21 @@ describe('parcels near the scans', () => {
     assert.deepEqual(near.map((x) => x.ref), ['a']);
   });
   it('no scans: no parcels', () => assert.deepEqual(parcelsNear([p('a', 0)], []), []));
+  it('a wider range keeps parcels farther out', () => {
+    assert.deepEqual(parcelsNear([p('a', 300), p('b', 360)], ext, 250).map((x) => x.ref), ['a']);
+    assert.ok(tilesFor(ext, 500).includes('2_0'), 'the tile 500 m out is fetched');
+    assert.ok(!tilesFor(ext).includes('2_0'));
+  });
+});
+
+describe('parcel range from the request', () => {
+  it('30 to 500 m, 100 when missing or not a number', () => {
+    assert.equal(parcelRange(undefined), 100);
+    assert.equal(parcelRange('abc'), 100);
+    assert.equal(parcelRange('250'), 250);
+    assert.equal(parcelRange('99999'), 500);
+    assert.equal(parcelRange('5'), 30);
+  });
 });
 
 describe('parcel store (tiles in the database, fetched one at a time)', async () => {
@@ -162,6 +177,8 @@ describe('GET /api/projects/:id/parcels', async () => {
       for (let i = 0; i < 50 && (r = await t.jano.get(url)).data.status !== 'ready'; i++) await new Promise((ok) => setTimeout(ok, 20));
       assert.deepEqual(r.data.parcels.map((p) => p.ref), ['near']);
       assert.equal(r.data.parcels[0].rings[0][0][0], -487490, 'exact coordinates');
+      for (let i = 0; i < 50 && ((r = await t.jano.get(`${url}?range=500`)).data.status !== 'ready'); i++) await new Promise((ok) => setTimeout(ok, 20));
+      assert.deepEqual(r.data.parcels.map((p) => p.ref).sort(), ['far', 'near'], 'range=500 reaches the parcel 280 m away');
       scan(2, -486500);
       for (let i = 0; i < 50 && ((r = await t.jano.get(url)).data.status !== 'ready' || r.data.parcels.length < 2); i++) await new Promise((ok) => setTimeout(ok, 20));
       assert.deepEqual(r.data.parcels.map((p) => p.ref).sort(), ['near', 'second']);

@@ -1,18 +1,27 @@
 // Cadastre parcels (C-KN) around the clouds, for orientation: the cadastre's WFS (TP_PARCELS_WFS; INSPIRE
 // CadastralParcel, asked for in EPSG:5514, the projects' national grid) is read in 250 m tiles, kept in the database
 // for every project (public data) and fetched again after 7 days. A project gets the parcels near its scans (each
-// scan's extent + 30 m). Corner coordinates stay exactly as the cadastre sends them: only the browser adds a height.
+// scan's extent + the range the viewer chose, 30–500 m, 100 m by default). Corner coordinates stay exactly as the cadastre sends them: only the browser adds a height.
 
 export const TILE = 250;
 export const MARGIN = 30;
+/** The range a viewer may ask for (Display → Parcels): metres around the scans. */
+export const RANGE_MIN = 30, RANGE_MAX = 500, RANGE_DEFAULT = 100;
 
-const grow = (e) => [e.min[0] - MARGIN, e.min[1] - MARGIN, e.max[0] + MARGIN, e.max[1] + MARGIN];
+/** The range from a request's `range`: RANGE_MIN…RANGE_MAX, RANGE_DEFAULT when missing or not a number. */
+export function parcelRange(q) {
+  const v = Number(q);
+  if (q == null || q === '' || !Number.isFinite(v)) return RANGE_DEFAULT;
+  return Math.min(RANGE_MAX, Math.max(RANGE_MIN, Math.round(v)));
+}
 
-/** Keys ("tx_ty") of the tiles under the extents ({ min: [x, y], max: [x, y] }) grown by MARGIN, each once. */
-export function tilesFor(extents) {
+const grow = (e, m) => [e.min[0] - m, e.min[1] - m, e.max[0] + m, e.max[1] + m];
+
+/** Keys ("tx_ty") of the tiles under the extents ({ min: [x, y], max: [x, y] }) grown by `margin`, each once. */
+export function tilesFor(extents, margin = MARGIN) {
   const keys = new Set();
   for (const e of extents) {
-    const [x0, y0, x1, y1] = grow(e);
+    const [x0, y0, x1, y1] = grow(e, margin);
     for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) {
       for (let ty = Math.floor(y0 / TILE); ty <= Math.floor(y1 / TILE); ty++) keys.add(`${tx}_${ty}`);
     }
@@ -53,9 +62,9 @@ export function parseFeatures(json) {
   return out;
 }
 
-/** The parcels (each once) whose box touches one of the extents grown by MARGIN. */
-export function parcelsNear(parcels, extents) {
-  const boxes = extents.map(grow);
+/** The parcels (each once) whose box touches one of the extents grown by `margin`. */
+export function parcelsNear(parcels, extents, margin = MARGIN) {
+  const boxes = extents.map((e) => grow(e, margin));
   const seen = new Set(), out = [];
   for (const p of parcels) {
     if (seen.has(p.ref)) continue;
