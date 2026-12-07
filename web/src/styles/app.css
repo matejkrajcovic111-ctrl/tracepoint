@@ -649,3 +649,8 @@ svg .ic-green { fill: var(--ic-green); }
 svg .ic-green-glass { fill: color-mix(in srgb, var(--ic-green) 30%, transparent); }
 svg .ic-green-line { stroke: var(--ic-green); }
 svg .ic-solid { fill: currentColor; }
+
+/* Simpler interface: the main tools named under their icons. */
+.toolbar .icon-btn.labelled { flex-direction: column; width: auto; min-width: 40px; height: auto; padding: 2px 5px 1px; gap: 1px; }
+.toolbar .icon-btn.labelled .tool-label { font-size: 10px; line-height: 1.1; white-space: nowrap; }
+.command.compact .command-log { padding: 2px 8px; }

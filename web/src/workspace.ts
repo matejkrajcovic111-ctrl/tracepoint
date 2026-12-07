@@ -167,7 +167,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const toolPanel = new ToolPanel();
   const cmdLog = h('div', { class: 'command-log mono' });
   const cmdInput = h('input', { class: 'command-input mono', placeholder: t('cad.commandPlaceholder'), spellcheck: false, autocomplete: 'off' }) as HTMLInputElement;
-  const commandPanel = h('div', { class: 'panel command' }, cmdLog, cmdInput);
+  const commandPanel = h('div', { class: `panel command${classicUi() ? '' : ' compact'}` }, cmdLog, cmdInput);
   let controller: CadController | null = null;
   let cadRenderer: CadRenderer | null = null;
   const draw = (name: ToolName) => (controller ? controller.start(name) : toast(t('cad.noView'), 'error'));
@@ -248,13 +248,18 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const tool = (node: Parameters<typeof icon>[0], title: string, enabled = false, onClick?: () => void) =>
     h('button', { class: `icon-btn${enabled ? '' : ' soon'}`, title: enabled ? title : `${title} — ${t('soon')}`, type: 'button',
       onclick: () => (enabled ? onClick?.() : toast(t('soon'))) }, icon(node));
+  /** The simpler interface names the main tools under their icons (classic: icons only). */
+  const labelled = (b: HTMLElement, text: string) => {
+    if (!classic) { b.classList.add('labelled'); b.append(h('span', { class: 'tool-label' }, text)); }
+    return b;
+  };
   /** Arrow (selection box) or hand (only moves the view, the default). */
   const pointerBtns = new Map<'select' | 'pan', HTMLElement>();
   const pointerBtn = (p: 'select' | 'pan') => {
     const b = h('button', { class: `icon-btn${p === 'pan' ? ' active' : ''}`, type: 'button', title: t(p === 'select' ? 'tool.selectHint' : 'tool.panHint'),
       onclick: () => controller?.setPointerTool(p) }, icon(p === 'select' ? SelectIcon : PanIcon));
     pointerBtns.set(p, b);
-    return b;
+    return labelled(b, t(p === 'select' ? 'tool.label.select' : 'tool.label.pan'));
   };
   // Top lock: one toggle button; the 3D view tells it when the lock changes (menu or button).
   const topLockBtn = h('button', { class: 'icon-btn', type: 'button', title: t('view.topLockHint'), 'aria-pressed': 'false',
@@ -265,7 +270,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const bars: { id: string; name: string; buttons: (HTMLElement | null)[] }[] = [
     { id: 'nav', name: t('toolbar.nav'), buttons: [pointerBtn('select'), pointerBtn('pan')] },
     { id: 'draw', name: t('toolbar.draw'), buttons: DRAW_TOOLS.map((d) => {
-      const b = tool(d.icon, `${t(TOOL_KEYS[d.name])} (${d.alias})`, true, () => draw(d.name)); b.dataset.tool = d.name; return b;
+      const b = tool(d.icon, `${t(TOOL_KEYS[d.name])} (${d.alias})`, true, () => draw(d.name)); b.dataset.tool = d.name; return labelled(b, t(TOOL_KEYS[d.name]));
     }) },
     { id: 'modify', name: t('toolbar.modify'), buttons: [
       tool(TrimIcon, `${t('modify.trim')} (TR)`, true, () => controller?.runCommand('trim')),
@@ -274,7 +279,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       // Match properties: pick an object, then click others to move them onto its layer (Enter / Esc ends).
       tool(MatchPropIcon, `${t('modify.matchprop')} (MA)`, true, () => controller?.runCommand('matchprop'))] },
     // Measure distance (DI): click points, the command line shows the distances; changes nothing.
-    { id: 'measure', name: t('toolbar.measure'), buttons: [tool(DistanceIcon, `${t('modify.dist')} (DI)`, true, () => controller?.runCommand('dist'))] },
+    { id: 'measure', name: t('toolbar.measure'), buttons: [labelled(tool(DistanceIcon, `${t('modify.dist')} (DI)`, true, () => controller?.runCommand('dist')), t('tool.label.measure'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
       tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()),
       isMaster ? (() => { const b = tool(PolyCleanIcon, t('poly.button'), true, () => { lasso?.stop(); editor?.stop(); polyClean?.toggle(); }); b.classList.add('master'); polyBtn = b; return b; })() : null,
@@ -483,7 +488,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const defaultLayout = () => {
     dock.clear();
     dock.addPanel({ id: 'viewport', component: 'viewport', title: t('panel.viewport'), renderer: 'always' });
-    dock.addPanel({ id: 'command', component: 'command', title: t('panel.command'), position: { referencePanel: 'viewport', direction: 'below' }, initialHeight: classic ? 110 : 58 });
+    dock.addPanel({ id: 'command', component: 'command', title: t('panel.command'), position: { referencePanel: 'viewport', direction: 'below' }, initialHeight: classic ? 110 : 50 });
     const vp = dock.getPanel('viewport');
     if (vp) vp.group.header.hidden = true; // the 3D view is the canvas, not a tab
     const cols = defaultColumns(isMaster, classic);
@@ -518,12 +523,20 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       return true;
     } catch { return false; }
   };
+  /** Simpler interface: the command line is one bar under the 3D view, without a tab (when it is alone there). */
+  const compactCommand = () => {
+    if (classic) return;
+    const c = dock.getPanel('command');
+    if (c && c.group.panels.length === 1) c.group.header.hidden = true;
+  };
   if (!restore()) { defaultLayout(); saveLayout(); }
+  compactCommand();
   dock.onDidLayoutChange(() => saveLayout());
   const resetLayout = () => {
     clearPref(layoutPref);
     try { localStorage.removeItem(layoutKey); } catch { /* ignore */ }
     defaultLayout();
+    compactCommand();
     saveLayout();
     resetBars();
   };
