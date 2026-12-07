@@ -739,8 +739,10 @@ export class PointView {
     const sources: (PickSource & { node: Object3D; scanId: number })[] = [];
     const sphere = new Sphere();
     for (const [scanId, pco] of clouds) {
+      // Unticked classes are hidden by the shader (tpClassHide): never picked either.
+      const classHide = scanClassMask(this.attrs.get(scanId) ?? [], this.display.hiddenClasses);
       for (const node of pco.visibleNodes) {
-        const sceneNode = node.sceneNode as Object3D & { geometry?: { attributes: { position?: { array: ArrayLike<number> } } } };
+        const sceneNode = node.sceneNode as Object3D & { geometry?: { attributes: { position?: { array: ArrayLike<number> }; classification?: { array: ArrayLike<number> } } } };
         const positions = sceneNode?.geometry?.attributes.position?.array;
         if (!positions) continue;
         sphere.copy(node.boundingSphere).applyMatrix4(pco.matrixWorld);
@@ -754,7 +756,8 @@ export class PointView {
           const x = positions[k * 3], y = positions[k * 3 + 1], z = positions[k * 3 + 2], e = world;
           return !keeps(e[0] * x + e[4] * y + e[8] * z + e[12] + org[0], e[1] * x + e[5] * y + e[9] * z + e[13] + org[1], e[2] * x + e[6] * y + e[10] * z + e[14] + org[2]);
         } : undefined;
-        sources.push({ id: sources.length, positions, matrix, clip, hidden, node: sceneNode, scanId });
+        const classes = classHide ? sceneNode.geometry?.attributes.classification?.array : undefined;
+        sources.push({ id: sources.length, positions, matrix, clip, hidden, classes, classHide, node: sceneNode, scanId });
       }
     }
     const hit = pickNearest(sources, [ndc.x, ndc.y], [(tolerancePx * 2) / w, (tolerancePx * 2) / h]);

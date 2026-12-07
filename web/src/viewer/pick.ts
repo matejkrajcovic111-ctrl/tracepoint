@@ -11,39 +11,50 @@ export interface PickSource {
   matrix: ArrayLike<number>;
   /** Optional column-major 4x4: node local → clipping-box unit space; points outside the unit cube are hidden. */
   clip?: ArrayLike<number>;
-  /** Optional: is point i hidden (a pending deletion)? Asked only for points that would be the new best hit. */
+  /** Optional: is point i hidden (a pending deletion or outside the work area)? */
   hidden?: (i: number) => boolean;
+  /** Optional: the class of each point and the hidden classes as a bit mask (bit n = class n), as the shader hides them. */
+  classes?: ArrayLike<number>;
+  classHide?: number;
 }
 
 export interface PickHit { source: PickSource; index: number; w: number }
 
+/** Points this much farther (relative depth) than the nearest one still count as "on top" (2 %: 1 m at 50 m). */
+export const DEPTH_BAND = 0.02;
+
 /**
- * The point within `tol` (NDC units, per axis) of `cursor` (NDC) that is nearest to the camera
- * (smallest clip w), or null.
+ * The point within `tol` (NDC units, per axis) of `cursor` (NDC) that shows under the cross: among the points on top
+ * (depth within DEPTH_BAND of the nearest one) the one nearest the cursor on screen; null if none. Hidden points
+ * (clip box, pending deletions, hidden classes) never count.
  */
 export function pickNearest(sources: PickSource[], cursor: [number, number], tol: [number, number]): PickHit | null {
-  let best: PickHit | null = null;
+  const found: { source: PickSource; index: number; w: number; d2: number }[] = [];
+  let minW = Infinity;
   const [cx, cy] = cursor, [tx, ty] = tol;
   for (const s of sources) {
     const m = s.matrix, p = s.positions, n = p.length;
     const m0 = m[0], m1 = m[1], m3 = m[3], m4 = m[4], m5 = m[5], m7 = m[7];
     const m8 = m[8], m9 = m[9], m11 = m[11], m12 = m[12], m13 = m[13], m15 = m[15];
-    const c = s.clip;
+    const c = s.clip, cls = s.classes, hide = s.classHide ?? 0;
     for (let i = 0; i < n; i += 3) {
       const x = p[i], y = p[i + 1], z = p[i + 2];
       const w = m3 * x + m7 * y + m11 * z + m15;
-      if (w <= 1e-9) continue;
-      if (best && w >= best.w) continue;
+      if (w <= 1e-9 || w > minW * (1 + DEPTH_BAND)) continue;
       const dx = (m0 * x + m4 * y + m8 * z + m12) / w - cx;
       if (dx > tx || dx < -tx) continue;
       const dy = (m1 * x + m5 * y + m9 * z + m13) / w - cy;
       if (dy > ty || dy < -ty) continue;
+      if (hide && cls && (hide >> (cls[i / 3] & 31)) & 1) continue;
       if (c && !insideUnitBox(c, x, y, z)) continue;
       if (s.hidden?.(i / 3)) continue;
-      best = { source: s, index: i / 3, w };
+      if (w < minW) minW = w;
+      found.push({ source: s, index: i / 3, w, d2: (dx / tx) ** 2 + (dy / ty) ** 2 });
     }
   }
-  return best;
+  let best: (typeof found)[number] | null = null;
+  for (const f of found) if (f.w <= minW * (1 + DEPTH_BAND) && (!best || f.d2 < best.d2)) best = f;
+  return best && { source: best.source, index: best.index, w: best.w };
 }
 
 /** Is the point (node local) inside the clip box, given node local → box unit space (cube −0.5…0.5)? */

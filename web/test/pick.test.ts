@@ -53,3 +53,25 @@ describe('pickNearest', () => {
     assert.equal(hit?.index, 0);
   });
 });
+
+describe('pickNearest: the point under the cross', () => {
+  // depthW: w = 1 + z, ndc = x / w. A point at ndc (u, v) and depth w: [u * w, v * w, w - 1].
+  const at = (u: number, v: number, w: number) => [u * w, v * w, w - 1];
+
+  it('the point at the cross beats a slightly nearer one at the edge of the window', () => {
+    const hit = pickNearest([src([...at(0.3, 0.3, 10.1), ...at(0.309, 0.3, 10)], depthW)], [0.3, 0.3], [0.01, 0.01]);
+    assert.equal(hit?.index, 0);
+  });
+
+  it('a clearly nearer point still covers one farther back, even off the cross', () => {
+    const hit = pickNearest([src([...at(0.3, 0.3, 20), ...at(0.309, 0.3, 10)], depthW)], [0.3, 0.3], [0.01, 0.01]);
+    assert.equal(hit?.index, 1);
+  });
+
+  it('points of hidden classes are never picked', () => {
+    const s = { ...src([...at(0.3, 0.3, 2), ...at(0.3, 0.3, 5)], depthW), classes: new Uint8Array([2, 6]), classHide: 1 << 2 };
+    assert.equal(pickNearest([s], [0.3, 0.3], [0.01, 0.01])?.index, 1);
+    assert.equal(pickNearest([{ ...s, classHide: 0 }], [0.3, 0.3], [0.01, 0.01])?.index, 0);
+  });
+});
+
