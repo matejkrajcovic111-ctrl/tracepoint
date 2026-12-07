@@ -29,6 +29,7 @@ import { exitPose, photoFades, transitionMs } from './phototransition';
 import { groundZAt, type GroundGrid } from './groundlookup';
 import { classPalette } from './classes';
 import { MotionBudget } from './motionbudget';
+import { oncePerFrame } from '../perframe';
 import { RedrawGate, SETTLE_MS } from './redraw';
 import { createWorkerDecoder, installBrotliDecoder, type Attr, type Decoder, type PoolLike, type WorkerLike } from './brotlipool';
 
@@ -654,7 +655,8 @@ export class PointView {
 
   onScansChanged(fn: () => void) { this.scanListeners.add(fn); return () => this.scanListeners.delete(fn); }
 
-  private emitScans() { for (const fn of this.scanListeners) fn(); }
+  /** Once per frame: scans arrive one by one when a project opens, and each listener redraws (the Display panel). */
+  private readonly emitScans = oncePerFrame(() => { if (!this.disposed) for (const fn of this.scanListeners) fn(); });
 
   private applyMaterials() {
     this.invalidate();
