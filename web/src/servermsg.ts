@@ -79,6 +79,8 @@ const SK: [string, string][] = [
   ['A comment can have at most {} characters.', 'Komentár môže mať najviac {} znakov.'],
   ['Assign the task to someone in this project.', 'Úlohu priraďte niekomu z tohto projektu.'],
   ['No such comment.', 'Taký komentár neexistuje.'],
+  ['Pin comments inside your work area.', 'Komentáre pripínajte vo svojej pracovnej oblasti.'],
+  ['This person has no work area where the task is pinned.', 'Tento človek nemá pracovnú oblasť tam, kde je úloha pripnutá.'],
   ['A comment needs a point (x, y, z).', 'Komentár potrebuje bod (x, y, z).'],
   ['Only its author or a master can change this comment.', 'Tento komentár môže zmeniť len jeho autor alebo hlavný používateľ.'],
   ['Nothing to change.', 'Nie je čo zmeniť.'],

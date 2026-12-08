@@ -297,7 +297,7 @@ export const api = {
   people: (projectId: number) => request<{ id: number; displayName: string }[]>('GET', `/api/projects/${projectId}/people`),
   /** Contour lines over the scans shown (to add to the drawing). */
   contours: (projectId: number, b: { outline: [number, number, number][]; scanIds: number[]; classes: number[] | null; interval: number }) =>
-    request<{ lines: { v: V3[]; closed: boolean }[]; points: number }>('POST', `/api/projects/${projectId}/contours`, b),
+    request<{ lines: { v: V3[]; closed: boolean }[]; points: number; noGround?: boolean }>('POST', `/api/projects/${projectId}/contours`, b),
   pointExports: (projectId: number) => request<PointExportJob[]>('GET', `/api/projects/${projectId}/points-exports`),
   startPointExport: (projectId: number, b: {
     format: 'las' | 'laz'; source: 'scans' | 'area' | 'box'; scanIds?: number[]; areaId?: number;

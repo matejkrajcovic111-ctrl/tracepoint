@@ -24,9 +24,10 @@ export function writePointsOctree(dir, pts, parts = 1) {
   const bufs = Array.from({ length: parts }, (_, j) => {
     const mine = pts.filter((_, i) => i % parts === j);
     const b = Buffer.alloc(mine.length * BPP);
-    mine.forEach(([x, y, z], i) => {
+    mine.forEach(([x, y, z, cls = 0], i) => {
       const o = i * BPP;
       b.writeInt32LE(Math.round((x - O[0]) * 1000), o); b.writeInt32LE(Math.round((y - O[1]) * 1000), o + 4); b.writeInt32LE(Math.round((z - O[2]) * 1000), o + 8);
+      b[o + 16] = cls; // classification (TINY_META: after position, intensity and the two return counts)
       b.writeUInt16LE(i * parts + j, o + 25);
     });
     return b;

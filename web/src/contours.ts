@@ -1,19 +1,20 @@
-// Contours (VRS): the server traces them over the visible scans under the outline; they are added to the drawing
+// Contours (VRS): the server traces them over the ground (class 2) of the visible scans under the outline; they are added to the drawing
 // as polylines at their height on VRSTEVNICE / VRSTEVNICE_HLAVNE (every 5th), all in one change (one Ctrl+Z).
 import { api } from './api';
 import type { CadModel } from './cad/model';
 import { contourLayerChoice, isIndex } from './cad/contourlayers';
 import { t } from './i18n';
+import { toast } from './dom';
 import type { PointView } from './viewer/pointview';
 
 type V3 = [number, number, number];
 
 export async function addContours(o: { view: PointView; model: CadModel; projectId: number; outline: V3[]; interval: number; say: (s: string) => void }) {
   o.say(t('contour.busy'));
-  const hidden = o.view.displaySettings().hiddenClasses;
-  const classes = hidden.length ? Array.from({ length: 32 }, (_, c) => c).filter((c) => !hidden.includes(c)) : null;
+  // Ground points only (the server picks them): the classes shown do not matter, so none are sent.
   const scanIds = o.view.visibleScanIds();
-  const r = scanIds.length ? await api.contours(o.projectId, { outline: o.outline, scanIds, classes, interval: o.interval }) : { lines: [] };
+  const r = scanIds.length ? await api.contours(o.projectId, { outline: o.outline, scanIds, classes: null, interval: o.interval }) : { lines: [], noGround: false };
+  if (r.noGround) { o.say(t('contour.noGround')); toast(t('contour.noGround'), 'error', 9000); return; }
   if (!r.lines.length) { o.say(t('contour.none')); return; }
   const choice = contourLayerChoice(o.model.layers);
   const layerId = async (c: typeof choice.basic) => {

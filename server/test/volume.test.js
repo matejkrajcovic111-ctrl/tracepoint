@@ -84,17 +84,34 @@ describe('volume over the scans', () => {
 });
 
 describe('contours over the scans', () => {
-  let root, dir;
-  // A cone, 3 m high, 5 m across the base radius, on flat ground: points every 5 cm over 14 x 14 m.
+  let root, dir, bare;
+  // A cone, 3 m high, 5 m across the base radius, on flat ground: points every 5 cm over 14 x 14 m, classified
+  // ground (2). In a corner a "tree" (class 5), 8 m high: contours are drawn over the ground only.
   const pts = [];
   for (let x = 0.025; x < 14; x += 0.06) for (let y = 0.025; y < 14; y += 0.06) {
-    pts.push([O[0] + x, O[1] + y, O[2] + Math.max(0, 3 * (1 - Math.hypot(x - 7, y - 7) / 5))]);
+    pts.push([O[0] + x, O[1] + y, O[2] + Math.max(0, 3 * (1 - Math.hypot(x - 7, y - 7) / 5)), 2]);
+    if (x < 1.5 && y < 1.5) pts.push([O[0] + x, O[1] + y, O[2] + 8, 5]);
   }
   const outline = [[0, 0], [14, 0], [14, 14], [0, 14]].map(([x, y]) => [O[0] + x, O[1] + y, O[2]]);
   before(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-contours-'));
     dir = path.join(root, 's'); fs.mkdirSync(dir);
     writePointsOctree(dir, pts);
+    // The same cloud never classified (class 0 everywhere).
+    bare = path.join(root, 'bare'); fs.mkdirSync(bare);
+    writePointsOctree(bare, pts.map(([x, y, z]) => [x, y, z, 0]));
+  });
+
+  it('only ground points count: the tree makes no rings, whatever classes are shown', async () => {
+    const r = await computeContours({ dirs: [dir], outline, interval: 1 });
+    for (const l of r.lines) assert.ok(Math.hypot(l.v[0][0] - O[0] - 7, l.v[0][1] - O[1] - 7) < 5, 'a line away from the cone');
+    assert.ok(r.lines.every((l) => l.v[0][2] - O[2] < 3));
+  });
+
+  it('a cloud without ground points (not classified): no lines, and it says so', async () => {
+    const r = await computeContours({ dirs: [bare], outline, interval: 1 });
+    assert.deepEqual(r.lines, []);
+    assert.equal(r.noGround, true);
   });
   after(() => fs.rmSync(root, { recursive: true, force: true }));
 

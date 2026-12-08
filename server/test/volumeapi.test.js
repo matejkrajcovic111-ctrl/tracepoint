@@ -53,10 +53,11 @@ describe('contours API', () => {
   });
   after(() => inst.close());
 
-  it('answers with the lines (none on flat ground) and refuses a bad interval', async () => {
+  it('a scan not classified has no ground to draw on (says so); refuses a bad interval', async () => {
     const r = await t.jano.post(`/api/projects/${t.project.id}/contours`, { outline: around, scanIds: [scan], interval: 0.5 });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.deepEqual(r.data.lines, []);
+    assert.equal(r.data.noGround, true);
     assert.equal((await t.jano.post(`/api/projects/${t.project.id}/contours`, { outline: around, scanIds: [scan], interval: -1 })).status, 400);
   });
 });
