@@ -1,0 +1,27 @@
+# Builds the portable PotreeConverter (tools/potreeconverter/build.sh) and publishes it as a release asset when a tag
+# potreeconverter-<version>-tp<build> is pushed. install.sh downloads it from there and checks its SHA-256.
+name: potreeconverter
+on:
+  push:
+    tags: ['potreeconverter-*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build on glibc 2.28 (manylinux_2_28)
+        run: |
+          mkdir -p out
+          docker run --rm -e JOBS=4 -e OUT_DIR=/out -v "$PWD/tools/potreeconverter:/work" -v "$PWD/out:/out" \
+            quay.io/pypa/manylinux_2_28_x86_64:2026.11.14-1 bash /work/build.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=$(ls out/*.tar.xz)
+          sha256sum "$f" | sed 's#out/##' > "$f.sha256"
+          gh release create "$GITHUB_REF_NAME" "$f" "$f.sha256" --prerelease --title "$GITHUB_REF_NAME" \
+            --notes "PotreeConverter built to run on any x86_64 Linux with glibc 2.28 or newer (tools/potreeconverter/build.sh). Used by install.sh."
