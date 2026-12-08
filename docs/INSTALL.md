@@ -4,7 +4,12 @@ For the person who runs the server. Using the app: [guide/en.md](guide/en.md) (p
 
 ## Requirements
 
-- **Ubuntu 22.04 or 24.04**, x86_64 (PotreeConverter is a 64-bit Intel/AMD build). A virtual machine is fine.
+- **A 64-bit Intel/AMD (x86_64) Linux server with systemd and glibc 2.28 or newer** (2018 or later). Tested with
+  a full installation on Debian 12, Ubuntu 20.04, 22.04 and 24.04, Fedora 43, Rocky Linux 8 and 9,
+  openSUSE Leap 15.6 and Arch Linux; their relatives (AlmaLinux, RHEL, Linux Mint, …) work the same way. The
+  installer uses the system's package manager (apt, dnf, yum, zypper or pacman) only for small basics (curl, xz,
+  openssl, …); Node.js, Python and the converter come in their own pinned versions. Not supported: ARM servers,
+  Alpine and other systems without glibc or systemd. A virtual machine is fine.
 - **Memory: 8 GB of RAM and swap together** or more. Viewing and drawing cost the server little; converting large
   scans is the heavy part (a 149 M point scan ran out of memory with 4 GB). An 8 GB swap file is a cheap way there:
   ```bash
@@ -14,8 +19,8 @@ For the person who runs the server. Using the app: [guide/en.md](guide/en.md) (p
 - **Disk: about half the size of your scans as uncompressed LAS** (LAZ is compressed itself: count about 3 × its
   size). Each scan is converted for the viewer, Brotli-compressed to about a quarter of the LAS (work areas
   need no space of their own). Leave room for the largest upload and its conversion on top.
-- A free port for the app (3400 unless you choose another).
-- Internet access while installing (Ubuntu packages, Node.js, PotreeConverter, npm packages).
+- A free port for the app (3400, or the next free one the installer offers).
+- Internet access while installing (system packages, Node.js, PotreeConverter, Python packages, npm packages).
 - Only your own network or a VPN such as Tailscale. tracepoint is not made to be exposed to the open internet.
 
 ## Install
@@ -25,7 +30,24 @@ curl -fsSL https://raw.githubusercontent.com/matejkrajcovic111-ctrl/tracepoint/m
 ```
 
 This gets the newest release into `/opt/tracepoint/src` (installing git if needed) and runs `install.sh` from
-there. To read the script first, download it and run it with `sudo bash get.sh`. Installing from your own copy
+there. On a new installation it asks three questions (Enter takes the answer in brackets):
+
+```
+Port for tracepoint [3400]:
+Show the Slovak cadastre's parcels (C-KN) around the clouds? It needs internet access from this server (y/n) [n]:
+Install the AI classification on this server (NVIDIA card found; about 6 GB to download)? (y/n) [n]:
+```
+
+- **Port**: 3400 when it is free; when another program uses it, the installer says so and offers the next free
+  port. Any free port from 1024 to 65535 can be typed.
+- **Cadastre parcels**: the Slovak cadastre's C-KN parcels around the clouds (Display → Parcels), from ÚGKK SR's
+  INSPIRE service. Off unless you say yes.
+- **AI classification**: asked only when the server has an NVIDIA graphics card with a driver 525 or newer, 6 GB of
+  graphics memory and 15 GB of free disk; otherwise the installer says why it is not offered. Off unless you say
+  yes. Without it the AI runs on another computer with a graphics card instead (`tools/classify/README.md`).
+
+Without a terminal (e.g. run by a script) or with `TP_ASK=0` nothing is asked: the next free port, no parcels and no
+AI. An option given (below) is not asked either. Updates ask nothing and keep the answers. To read the script first, download it and run it with `sudo bash get.sh`. Installing from your own copy
 works too: `git clone` the repository and run `sudo bash tracepoint/install.sh`.
 
 At the end it prints:
@@ -55,8 +77,11 @@ Put them in front of `bash`, e.g. `curl -fsSL … | sudo TP_PORT=8080 bash` (or 
 | `TP_PREFIX` | `/opt/tracepoint` | App, Node.js and PotreeConverter |
 | `TP_DATA` | `/var/lib/tracepoint` | Data: database, scans, uploads, bin |
 | `TP_IMPORT_FROM` | – | Data folder of an existing tracepoint to bring along (see *Moving an existing installation*) |
+| `TP_CLASSIFY` | asked (off) | `1` = the AI classification on this server, as the service `tracepoint-classify` (needs the NVIDIA card above; PyTorch, the model, about 6 GB); `0` = not here, removing it if it was. An update without it keeps it |
+| `TP_ASK` | – | `0` = ask nothing; `1` = ask the cadastre and AI questions again on an update |
+| `TP_CONVERTER_URL` | the release | Where to download the converter from (a copy of the release file, e.g. on a server without GitHub access; the checksum is still checked) |
 | `TP_HTTPS` | `1` | `1` = HTTPS with the server's own certificate (see *HTTPS*); `0` = plain http. An update without it keeps the setting |
-| `TP_PARCELS_WFS` | – (off) | **Optional.** Switches on the cadastre parcels layer (Display → Parcels C-KN): the cadastre's WFS address (ÚGKK SR geoportal → INSPIRE download services → cadastral parcels; needs internet). Empty switches it off; an update without it keeps the setting |
+| `TP_PARCELS_WFS` | asked (off) | The cadastre parcels layer (Display → Parcels C-KN): the cadastre's WFS address; answering yes to the question uses ÚGKK SR's `https://inspirews.skgeodesy.sk/geoserver/cp/ows`. Empty switches it off; an update without it keeps the setting |
 
 ### What it installs
 
@@ -64,11 +89,14 @@ Put them in front of `bash`, e.g. `curl -fsSL … | sudo TP_PORT=8080 bash` (or 
 |---|---|---|
 | `/opt/tracepoint/app` | the app, built from your copy of the repository | root |
 | `/opt/tracepoint/node` | Node.js 24 (official build, checksum verified) | root |
-| `/opt/tracepoint/potreeconverter` | PotreeConverter 2.1.2 (official build, checksum verified) | root |
+| `/opt/tracepoint/potreeconverter` | PotreeConverter 2.1.2, built to run on any x86_64 Linux with glibc 2.28 or newer (`tools/potreeconverter/build.sh`, a release of this repository; checksum verified) | root |
+| `/opt/tracepoint/python`, `python-dist`, `uv` | Python 3.12 of its own (via uv, checksum verified) with laspy, lazrs and scipy (LAZ export, shading) | root |
+| `/opt/tracepoint/classify` | only with the AI classification: Python 3.11, PyTorch, the model weights (checksum verified) | root |
 | `/var/lib/tracepoint` | database, converted scans, uploads, bin | tracepoint |
 | `/etc/tracepoint/tracepoint.env` | settings | root |
 | `/etc/tracepoint/tls` | HTTPS: the server's certificate authority and certificate (the key readable by the service) | root |
 | `tracepoint.service` | systemd service, starts at boot, restarts after a crash | – |
+| `tracepoint-classify.service` | only with the AI classification: the classification service on 127.0.0.1:3500 | – |
 
 The service runs as the `tracepoint` system user in a systemd sandbox: it can write only to the data folder, sees no
 home folders or devices, cannot gain privileges and uses only IP and local sockets (`systemd-analyze security
@@ -88,12 +116,16 @@ tracepoint` shows the settings).
 | `TP_TRASH_DAYS` | `7` | How long the bin keeps deleted things on a new installation (masters change it in the bin) |
 | `TP_PYTHON` | `python3` | Python with laspy and lazrs for the LAZ export (install.sh makes `/opt/tracepoint/python`) |
 | `TP_PARCELS_WFS` | (empty: off) | The cadastre's WFS 2.0 address for C-KN parcels (INSPIRE layer `cp:CP.CadastralParcel`, answering in EPSG:5514), from ÚGKK SR's geoportal → INSPIRE download services; the server fetches 250 m tiles around the scans and keeps them a week |
-| `TP_CLASSIFY_URL` | `http://127.0.0.1:3500` | The AI classification service (`tools/classify/`), usually an SSH tunnel from the computer with the graphics card |
+| `TP_CLASSIFY_URL` | `http://127.0.0.1:3500` | The AI classification service (`tools/classify/`): on this server (`TP_CLASSIFY_LOCAL=1`) or an SSH tunnel from the computer with the graphics card |
+| `TP_CLASSIFY_LOCAL` | `0` | Set by the installer: `1` = the AI classification runs on this server (change it with `TP_CLASSIFY`) |
 | `TP_TLS_CERT`, `TP_TLS_KEY`, `TP_TLS_CA` | set by the installer | HTTPS: the server certificate, its key, and the authority offered to computers at `/trust/`; empty = plain http |
 | `TP_SECURE_COOKIES` | empty | `1` only behind your own HTTPS reverse proxy (with `TP_TLS_*` it is on by itself) |
 | `TP_HOME`, `TP_WEB_DIR`, `TP_POTREE_CONVERTER` | set by the installer | Data folder, web app, converter |
 
-If a firewall is on (`sudo ufw status`), let your network in: `sudo ufw allow from 192.168.1.0/24 to any port 3400`.
+If a firewall is on, let your network in (the installer reminds you when it sees one): with ufw (Debian, Ubuntu)
+`sudo ufw allow from 192.168.1.0/24 to any port 3400`; with firewalld (Fedora, RHEL, Rocky, openSUSE)
+`sudo firewall-cmd --permanent --add-port=3400/tcp && sudo firewall-cmd --reload`. On systems with SELinux enforcing
+(Fedora, RHEL, Rocky) tracepoint runs as an ordinary service; this was not tested with SELinux on.
 
 ## HTTPS
 
@@ -205,8 +237,9 @@ off the cloud.** Then read `camera.yaml` from a raw scan of that scanner (the `.
 ## Uninstall
 
 ```bash
-sudo systemctl disable --now tracepoint tracepoint-tls.timer
-sudo rm /etc/systemd/system/tracepoint.service /etc/systemd/system/tracepoint-tls.* && sudo systemctl daemon-reload
+sudo systemctl disable --now tracepoint tracepoint-tls.timer tracepoint-classify 2>/dev/null
+sudo rm -f /etc/systemd/system/tracepoint.service /etc/systemd/system/tracepoint-tls.* /etc/systemd/system/tracepoint-classify.service
+sudo systemctl daemon-reload
 sudo rm -r /etc/tracepoint /opt/tracepoint
 sudo rm -r /var/lib/tracepoint        # all projects, scans and drawing: back them up first
 sudo userdel tracepoint

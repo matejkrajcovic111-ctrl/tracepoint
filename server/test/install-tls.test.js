@@ -7,6 +7,25 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// A throwaway authority made the v1.1.0 way (req -x509 with -addext) by OpenSSL 1.1.1f: Basic Constraints twice.
+const BROKEN_CA_CRT = `-----BEGIN CERTIFICATE-----
+MIIBqjCCAVCgAwIBAgIUPdu39OgZQR33WDwkBPpNlurBzCcwCgYIKoZIzj0EAwIw
+GTEXMBUGA1UEAwwOYnJva2VuIHRlc3QgQ0EwIBcNMjYxMjA4MTcxMDUwWhgPMjEy
+NjExMTQxNzEwNTBaMBkxFzAVBgNVBAMMDmJyb2tlbiB0ZXN0IENBMFkwEwYHKoZI
+zj0CAQYIKoZIzj0DAQcDQgAERUQ3gcJigRgJEWIayx6EIBnRvD+FEdh2kJaNoJtj
+4DVonCyMzkIJdWNz480vJukJoVQm8EUuaw8GXG1NQACg06N0MHIwHQYDVR0OBBYE
+FDsjCUsmJin7/UlBgeOMLGvLCyh6MB8GA1UdIwQYMBaAFDsjCUsmJin7/UlBgeOM
+LGvLCyh6MA8GA1UdEwEB/wQFMAMBAf8wDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8B
+Af8EBAMCAQYwCgYIKoZIzj0EAwIDSAAwRQIhAP+yIfVzeSpB35j6foSlFciDGprO
+VAa6XiIkWWqPkCmZAiBMKJRyaSof51rkAqxalbbjfvdYdnJR9w5P6jqeVzdZZg==
+-----END CERTIFICATE-----
+`;
+const BROKEN_CA_KEY = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgNY4fFw/TsAB+UjOS
+UtzyPTje/yG28e7iuM0TP/DmHfmhRANCAARFRDeBwmKBGAkRYhrLHoQgGdG8P4UR
+2HaQlo2gm2PgNWicLIzOQgl1Y3PjzS8m6QmhVCbwRS5rDwZcbU1AAKDT
+-----END PRIVATE KEY-----
+`;
 const openssl = (...args) => execFileSync('openssl', args, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
 
 describe('install.sh HTTPS certificates', () => {
@@ -51,6 +70,22 @@ describe('install.sh HTTPS certificates', () => {
   it('covers the server addresses, its name, name.local and localhost', () => {
     const names = installSh(`hostname() { case "\${1:-}" in -I) echo "192.0.2.10 2001:db8::5 " ;; *) echo srv ;; esac; }\ntls_names`);
     assert.equal(names, 'DNS:localhost,DNS:srv,DNS:srv.local,IP:127.0.0.1,IP:192.0.2.10,IP:2001:db8::5,IP:::1');
+  });
+
+  it('the authority has each extension once (OpenSSL 1.1.1 doubled them and then rejected its own authority)', () => {
+    const ca = openssl('x509', '-in', path.join(tls, 'ca.crt'), '-noout', '-text');
+    assert.equal(ca.match(/Basic Constraints/g).length, 1);
+    assert.equal(ca.match(/Key Usage/g).length, 1);
+    assert.match(openssl('verify', '-CAfile', path.join(tls, 'ca.crt'), path.join(tls, 'ca.crt')), /OK/);
+  });
+
+  it('an authority that does not verify (made by v1.1.0 on OpenSSL 1.1.1) is made again, with a new server certificate', () => {
+    fs.writeFileSync(path.join(tls, 'ca.crt'), BROKEN_CA_CRT);
+    fs.writeFileSync(path.join(tls, 'ca.key'), BROKEN_CA_KEY);
+    assert.equal(make('DNS:localhost'), 'new');
+    assert.notEqual(read('ca.crt'), BROKEN_CA_CRT);
+    assert.match(openssl('verify', '-CAfile', path.join(tls, 'ca.crt'), path.join(tls, 'server.crt')), /OK/);
+    assert.equal(make('DNS:localhost'), 'kept');
   });
 
   it('set_env replaces a setting or adds it; unset_env removes it', () => {

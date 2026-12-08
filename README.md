@@ -81,7 +81,8 @@ S-JTSK); the cadastre parcel overlay is for Slovakia.
 
 ## Requirements
 
-- A server or virtual machine with **Ubuntu 22.04 or 24.04** (x86_64), **8 GB of RAM and swap together** or more,
+- A 64-bit Intel/AMD server or virtual machine with **Linux, systemd and glibc 2.28 or newer** (Debian, Ubuntu,
+  Fedora, RHEL / Rocky / Alma, openSUSE, Arch, …; see [docs/INSTALL.md](docs/INSTALL.md)), **8 GB of RAM and swap together** or more,
   and disk space of about half your scans' uncompressed size.
 - Your own network or a VPN; tracepoint is not meant to face the open internet.
 - On the workstations: a current web browser with WebGL 2 (Chrome, Edge and Brave are what it is used with).

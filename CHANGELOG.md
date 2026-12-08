@@ -3,6 +3,21 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
+## Unreleased
+
+### Installer
+
+- Runs on far more Linux servers: any 64-bit Intel/AMD system with systemd and glibc 2.28 or newer (Debian,
+  Ubuntu, Fedora, RHEL / Rocky / Alma, openSUSE, Arch, …), with their own package manager for the few basics. The
+  converter is a build of PotreeConverter 2.1.2 that runs on all of them, and Python comes in its own version (uv).
+- A new installation asks: the port (3400, or the next free one when 3400 is taken), whether to show the Slovak
+  cadastre's parcels, and, when the server has an NVIDIA graphics card, whether to run the AI classification on it
+  (then a service of its own, `tracepoint-classify`). Enter takes the answer in brackets; without a terminal or with
+  `TP_ASK=0` nothing is asked. Updates ask nothing and keep the answers.
+- Fixed: on systems with OpenSSL 1.1.1 (Ubuntu 20.04, Debian 11, Rocky 8, …) the HTTPS certificate authority came
+  out with an extension twice, so it was rejected and the installer reported that the service did not start. An
+  update makes such an authority again; computers then trust the new one once (the app's /trust/ page).
+
 ## 1.1.0 · 2026-12-02
 
 ### Point cloud

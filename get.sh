@@ -66,8 +66,15 @@ main() {
 
   if ! command -v git >/dev/null; then
     say "Installing git"
-    DEBIAN_FRONTEND=noninteractive apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates >/dev/null
+    if command -v apt-get >/dev/null; then
+      DEBIAN_FRONTEND=noninteractive apt-get update -qq
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null
+    elif command -v dnf >/dev/null; then dnf install -y -q git-core ca-certificates >/dev/null
+    elif command -v yum >/dev/null; then yum install -y -q git ca-certificates >/dev/null
+    elif command -v zypper >/dev/null; then zypper --non-interactive --quiet install --no-recommends git-core ca-certificates >/dev/null
+    elif command -v pacman >/dev/null; then pacman -S --needed --noconfirm git ca-certificates >/dev/null 2>&1 || pacman -Sy --needed --noconfirm git ca-certificates >/dev/null
+    else die "git is missing and there is no known package manager (apt, dnf, yum, zypper, pacman): install git."; fi
+    command -v git >/dev/null || die "installing git failed."
   fi
   repo=${TP_REPO:-}
   [ -n "$repo" ] || repo=$(git -C "$src" remote get-url origin 2>/dev/null || true)
