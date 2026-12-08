@@ -31,6 +31,7 @@ import { trashRouter } from './routes/trash.js';
 import { noiseRouter } from './routes/noise.js';
 import { classifyRouter } from './routes/classify.js';
 import { pointExportRouter } from './routes/pointexport.js';
+import { volumeRouter } from './routes/volume.js';
 import { photoDataRoute, photosRouter } from './routes/photos.js';
 import { createPointExports } from './lib/pointjobs.js';
 import { createThumbnails, thumbKey } from './lib/thumbnail.js';
@@ -615,6 +616,7 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
   app.use('/api', photosRouter({ cfg, db, access }));
   app.get('/data/photos/:id/:cam/:file', photoDataRoute({ cfg, db, access }));
   app.use('/api', pointExportRouter({ cfg, db, access, exports: pointExports ?? createPointExports({ cfg }) }));
+  app.use('/api', volumeRouter({ cfg, db, access }));
   app.use('/api', layersRouter({ cfg, db, live, access }));
   app.use('/api', entitiesRouter({ db, live, access }));
   app.use('/api', historyRouter({ db, live, access }));

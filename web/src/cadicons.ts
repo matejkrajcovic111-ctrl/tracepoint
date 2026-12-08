@@ -130,3 +130,15 @@ export const AreasHiddenIcon: IconNode = [
   ['circle', { cx: '12', cy: '12', r: '3.4', ...W, 'stroke-width': '1.2', opacity: '0.55' }],
   ['path', { d: 'M3.5 3.5l17 17', class: 'ic-cut', ...W, 'stroke-width': '2' }],
 ];
+
+/** Volume: a pile on a dashed base outline. */
+export const VolumeIcon: IconNode = [
+  ['path', { d: 'M3 17.5l9-12 9 12z', class: 'ic-green-glass ic-green-line', ...W, 'stroke-width': '1.4' }],
+  ['path', { d: 'M2 20.5h20', ...W, 'stroke-width': '1.3', 'stroke-dasharray': '2 1.5' }],
+];
+
+/** Area: a filled outline. */
+export const PlanAreaIcon: IconNode = [
+  ['path', { d: 'M3.5 6l7-3 10 4-1.5 12-12 2z', class: 'ic-geo-fill', ...W, 'stroke-width': '1.4' }],
+  ['path', { d: 'M8 11.5h7M8 14.5h5', ...W, 'stroke-width': '1.2' }],
+];

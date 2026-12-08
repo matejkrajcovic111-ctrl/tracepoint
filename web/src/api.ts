@@ -285,6 +285,9 @@ export const api = {
   /** Rebuild a scan without its noise (points with too few neighbours); the old version goes to the bin. */
   denoiseScan: (id: number, level: NoiseLevel) => request<{ scanId: number }>('POST', `/api/scans/${id}/denoise`, { level }),
   /** Permanently keep or remove the points inside a box (real coordinates); the scans are rebuilt. */
+  /** Volume / Area over the scans shown (temporary, nothing stored). */
+  quantity: (projectId: number, b: { outline: [number, number, number][]; scanIds: number[]; classes: number[] | null }) =>
+    request<QuantityResult>('POST', `/api/projects/${projectId}/quantity`, b),
   pointExports: (projectId: number) => request<PointExportJob[]>('GET', `/api/projects/${projectId}/points-exports`),
   startPointExport: (projectId: number, b: {
     format: 'las' | 'laz'; source: 'scans' | 'area' | 'box'; scanIds?: number[]; areaId?: number;
@@ -309,3 +312,10 @@ export interface ParcelAnswer { status: 'off' | 'loading' | 'ready'; parcels: Pa
 export interface PendingDeletion extends Deletion { projectId: number; scanIds: number[]; userId: number | null; createdAt: string }
 /** The automatic Apply: on or off, and the time of day (server time, HH:MM). */
 export interface AutoApply { on: boolean; time: string }
+
+/** A Volume / Area calculation (server/lib/volume.js): m³, m², m; highlight: heights above the base per cell. */
+export interface QuantityResult {
+  points: number; above?: number; below?: number; area?: number; surface?: number; maxHeight?: number; maxDepth?: number;
+  cell?: number; emptyShare?: number; plane?: { cx: number; cy: number; cz: number; a: number; b: number };
+  highlight?: { nx: number; ny: number; minX: number; minY: number; cell: number; h: string; mask: string };
+}

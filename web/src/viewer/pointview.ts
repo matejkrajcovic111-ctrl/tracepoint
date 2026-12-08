@@ -477,6 +477,9 @@ export class PointView {
 
   hasScan(scanId: number) { return this.clouds.has(scanId); }
 
+  /** The scans shown now. */
+  visibleScanIds(): number[] { return [...this.clouds.entries()].filter(([, pc]) => pc.visible).map(([id]) => id); }
+
   /** Frame all visible scans by their real extent (the octree's own box is a much larger cube). */
   fitAll() {
     if (this.home) { this.fitExtent(this.home.min, this.home.max); return; }

@@ -7,7 +7,7 @@ import { createPhotoController } from './photoview';
 import { STREET_VIEW_MAX_HEIGHT, streetViewAllowed } from './viewer/groundlookup';
 import { MAPS_SVG, PEGMAN_SVG, SPOTS_SVG } from './googleicons';
 import {
-  AreaIcon, AreasHiddenIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
+  AreaIcon, AreasHiddenIcon, PlanAreaIcon, VolumeIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
   IntersectionIcon, MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon,
 } from './cadicons';
 import { polygonCleaner } from './polycleanui';
@@ -35,6 +35,7 @@ import { contextMenu, menuBar, type Menu, type MenuItem } from './menu';
 import { moveToolbar, normalizeToolbars, toggleToolbar } from './toolbarstate';
 import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey, toolbarPrefKey } from './docklayout';
 import { classicUi, setClassicUi } from './uimode';
+import { Quantity } from './quantity';
 import { startTour } from './tour';
 import { clearPref, getPref, setPref } from './prefs';
 import { DisplayPanel } from './panels/display';
@@ -184,6 +185,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   const toolbarPref = toolbarPrefKey(classic);
   const panels = PANELS.filter((p) => isMaster || !MASTER_PANELS.has(p.id));
   let blocks: AreaBlocks | null = null;
+  /** Volume and Area results (temporary). */
+  let quantity: Quantity | null = null;
   /** Keep or remove the points inside the clipping box (master, Point cloud menu). */
   let cleanPoints: ((mode: 'keep' | 'remove') => void) | null = null;
   /** Polygon cleaning (masters): polygons over the 3D view, then Delete selected / Delete other. */
@@ -288,6 +291,10 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       labelled(tool(MatchPropIcon, `${t('modify.matchprop')} (MA)`, true, () => controller?.runCommand('matchprop')), t('tool.label.match'))] },
     // Measure distance (DI): click points, the command line shows the distances; changes nothing.
     { id: 'measure', name: t('toolbar.measure'), buttons: [labelled(tool(DistanceIcon, `${t('modify.dist')} (DI)`, true, () => controller?.runCommand('dist')), t('tool.label.measure'))] },
+    // Volume and Area (temporary measurements over the scans shown).
+    { id: 'calc', name: t('toolbar.calc'), buttons: [
+      labelled(tool(VolumeIcon, `${t('modify.volume')} (VOL)`, true, () => controller?.runCommand('volume')), t('tool.label.volume')),
+      labelled(tool(PlanAreaIcon, `${t('modify.planarea')} (AA)`, true, () => controller?.runCommand('planarea')), t('tool.label.planarea'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
       labelled(tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), t('panel.layers')),
       labelled(tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()), t('tool.label.clip')),
@@ -400,6 +407,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { label: t('menu.modify'), items: () => COMMANDS.flatMap((c) => [
       ...(['offset', 'break', 'addvertex'].includes(c) ? [{ separator: true, label: '' }] : []),
       { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) }]) },
+    { label: t('menu.calc'), items: () => (['volume', 'planarea'] as const).map((c) => (
+      { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) })) },
     // Point cloud (masters): add scans and cut or clean the cloud with the clipping box.
     ...(isMaster ? [{ label: t('menu.cloud'), master: true, items: () => [
       { label: t('scans.add') + '…', master: true, action: () => scans.openUpload() },
@@ -652,6 +661,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     cadSettings.onPoints((p) => cadRenderer?.setPointStyle(p));
     cadSettings.onLabels((p, size) => { cadRenderer?.setLabelParts(p); cadRenderer?.setLabelSize(size); });
     cadRenderer.setMeasureParts(() => cadSettings.measureParts);
+    quantity = new Quantity(view, project.id);
     controller = new CadController(view, cad, cadRenderer, {
       log: cmdLog, input: cmdInput, pointCode: () => toolPanel.pointCode, vertexPoints: () => toolPanel.vertexPoints, measureParts: () => cadSettings.measureParts, cursorSize: () => cadSettings.cursorSize, aids, userId: user.id,
       onPoint: (n) => toolPanel.pointSaved(n),
@@ -660,6 +670,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
         drawArea: () => { polyClean?.off(); editor?.stop(); lasso?.start(); },
       } : {}),
       onSelection: (ids) => propsPanel.show(ids),
+      onQuantity: (kind, v) => void quantity?.run(kind, v),
       onToolChange: (name) => {
         if (name) { lasso?.stop(); editor?.stop(); } // a drawing tool takes the clicks: no area lasso or editing
         toolPanel.setTool(name);
