@@ -13,6 +13,8 @@ by hand when updating, and its notes say which.
 - **Normals** (shading): planning the tiles, numbering the points and writing the result now also use every core
   (the result is written in several LAZ pieces side by side): a 67-million-point scan on 14 cores took 68 s instead
   of 87 s, with the same points and normals.
+- **The viewer** loads with as many threads as the PC has (a decoder per core but one, up to 6 nodes at once instead
+  of 3): zooming into a 67-million-point scan loaded in 5.6 s instead of 6.4 s on a 16-thread laptop.
 - Heavy jobs (cleaning, noise removal, ground classification, normals) now also respect the limits of a container
   or service (Docker, Podman, LXC, systemd MemoryMax / CPUQuota; cgroup v1 and v2), not only the whole machine's,
   so they no longer start more workers than the limit allows and get stopped for lack of memory.

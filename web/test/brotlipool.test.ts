@@ -2,7 +2,7 @@
 // decompresses into DEFAULT records, then potree-core's DEFAULT worker builds the geometry exactly as today.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BROTLI, DEFAULT, createWorkerDecoder, installBrotliDecoder, type Decoder, type PoolLike, type WorkerLike } from '../src/viewer/brotlipool.ts';
+import { BROTLI, DEFAULT, createWorkerDecoder, installBrotliDecoder, loadingLimits, type Decoder, type PoolLike, type WorkerLike } from '../src/viewer/brotlipool.ts';
 
 const ATTRS = [{ name: 'position', size: 12 }, { name: 'rgb', size: 6 }];
 
@@ -135,4 +135,12 @@ test('the built node names gps-time gpsTime, which a shader can declare', async 
   const bufs = (reply.data as { attributeBuffers: Record<string, unknown> }).attributeBuffers;
   assert.deepEqual(Object.keys(bufs).sort(), ['gpsTime', 'rgba']);
   assert.equal(bufs.gpsTime, time);
+});
+
+test('loading limits follow the PC: a decoder per core but one, nodes in flight up to what HTTP/1.1 fetches at once', () => {
+  assert.deepEqual(loadingLimits(2), { decoders: 1, nodes: 3 });
+  assert.deepEqual(loadingLimits(4), { decoders: 3, nodes: 3 });
+  assert.deepEqual(loadingLimits(8), { decoders: 7, nodes: 6 });
+  assert.deepEqual(loadingLimits(32), { decoders: 31, nodes: 6 });
+  assert.deepEqual(loadingLimits(0), { decoders: 1, nodes: 3 }); // the browser does not tell: as for two cores
 });

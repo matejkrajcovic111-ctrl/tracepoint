@@ -58,6 +58,16 @@ export function installBrotliDecoder(pool: PoolLike, attributes: Attr[], decoder
   pool.getWorker = (type: string) => (type === BROTLI ? pool.workers[BROTLI].pop() ?? standIn() : original(type));
 }
 
+/**
+ * How hard the viewer loads on this PC (`cores`: navigator.hardwareConcurrency): a decoder per core but one (the
+ * page's own thread), and as many nodes in flight per scan and in all as the browser fetches from one server at once
+ * over HTTP/1.1 (6), at least potree-core's 3.
+ */
+export function loadingLimits(cores: number): { decoders: number; nodes: number } {
+  const c = cores >= 1 ? Math.floor(cores) : 2;
+  return { decoders: Math.max(1, c - 1), nodes: Math.max(3, Math.min(6, c - 1)) };
+}
+
 /** A decoder over `count` workers, round robin; answers are matched to requests by id. */
 export function createWorkerDecoder(makeWorker: () => WorkerLike, count: number): Decoder {
   let workers: WorkerLike[] | null = null;

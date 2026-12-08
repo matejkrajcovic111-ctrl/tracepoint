@@ -31,7 +31,7 @@ import { classPalette } from './classes';
 import { MotionBudget } from './motionbudget';
 import { oncePerFrame } from '../perframe';
 import { RedrawGate, SETTLE_MS } from './redraw';
-import { createWorkerDecoder, installBrotliDecoder, type Attr, type Decoder, type PoolLike, type WorkerLike } from './brotlipool';
+import { createWorkerDecoder, installBrotliDecoder, loadingLimits, type Attr, type Decoder, type PoolLike, type WorkerLike } from './brotlipool';
 
 // potree-core's RequestManager interface isn't re-exported from its index.
 interface RequestManager {
@@ -43,6 +43,7 @@ export interface Pick { position: V3; scanId: number | null }
 
 /** One set of Brotli decoder workers for all clouds of the page (see brotlipool.ts). */
 let brotliDecoder: Decoder | null = null;
+const LIMITS = loadingLimits(navigator.hardwareConcurrency);
 /**
  * A Brotli cloud gets our decoder in its worker pool. Called right when loadPointCloud resolves: potree-core asks
  * for the first decoder only after two more requests (root hierarchy and node), so none goes past us.
@@ -51,10 +52,11 @@ function useOwnBrotliDecoder(pco: PointCloudOctree) {
   const loader = (pco.pcoGeometry as unknown as {
     loader?: { workerPool?: PoolLike; metadata?: { encoding?: string; attributes?: Attr[] } };
   }).loader;
+  (pco.pcoGeometry as unknown as { maxNumNodesLoading: number }).maxNumNodesLoading = LIMITS.nodes;
   if (loader?.metadata?.encoding !== 'BROTLI' || !loader.workerPool || !loader.metadata.attributes) return;
   brotliDecoder ??= createWorkerDecoder(
     () => new Worker(new URL('./brotliworker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike,
-    Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2)));
+    LIMITS.decoders);
   installBrotliDecoder(loader.workerPool, loader.metadata.attributes.map((a) => ({ name: a.name, size: a.size })), brotliDecoder);
 }
 
@@ -96,7 +98,7 @@ export class PointView {
   origin: V3 | null;
   private renderer: WebGLRenderer;
   private camera = new PerspectiveCamera(FOV, 1, 0.05, 100_000);
-  private potree = new Potree();
+  private potree = Object.assign(new Potree(), { maxNumNodesLoading: LIMITS.nodes });
   private pointRenderer = new PotreeRenderer({ edl: { enabled: true, strength: 0.4, radius: 1.4 } });
   private clouds = new Map<number, PointCloudOctree>();
   private extents = new Map<number, { min: V3; max: V3 }>();
