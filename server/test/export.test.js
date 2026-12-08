@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { readDxfLayers } from '../lib/dxflayers.js';
-import { encodeCp1250, toDxf, toTxt, txtLine } from '../lib/export.js';
+import { encodeCp1250, joinPieces, toDxf, toTxt, txtLine } from '../lib/export.js';
 import { startInstance, teamProject } from './helpers.js';
 
 const P = [-487300.556, -1212548.976, 266.002];
@@ -287,5 +287,46 @@ describe('points are visible in AutoCAD', () => {
     const dxf = toDxf({ layers: [{ name: '0', color: 7 }], entities: [], textHeight: 0.5 });
     assert.ok(dxf.includes('$PDMODE\r\n 70\r\n34\r\n'), 'circle with a cross');
     assert.ok(dxf.includes('$PDSIZE\r\n 40\r\n0.4000\r\n'), 'absolute size: 0.8 × text height');
+  });
+});
+
+describe('2D DXF: pieces that meet end to end become one polyline', () => {
+  const X = -487300, Y = -1212548;
+  const at = (x, y) => [X + x, Y + y, 0];
+  const line = (layer, a, b) => ({ layer, type: 'line', geometry: { a, b }, props: {} });
+  const poly = (layer, v, closed = false, props = {}) => ({ layer, type: 'polyline', geometry: { v, closed }, props });
+  const lines = (r) => r.map((e) => ({ v: (e.type === 'line' ? [e.geometry.a, e.geometry.b] : e.geometry.v).map((p) => [p[0] - X, p[1] - Y]), closed: !!e.geometry.closed }));
+
+  it('joins a chain whatever the direction each piece was drawn in', () => {
+    const r = joinPieces([line('0', at(0, 0), at(1, 0)), poly('0', [at(2, 0), at(2, 1), at(1, 0)]), line('0', at(3, 3), at(2, 0))]);
+    assert.deepEqual(lines(r), [{ v: [[0, 0], [1, 0], [2, 1], [2, 0], [3, 3]], closed: false }]);
+  });
+
+  it('a chain that comes back to its start is closed', () => {
+    const r = joinPieces([line('0', at(0, 0), at(1, 0)), line('0', at(1, 0), at(1, 1)), line('0', at(0, 0), at(1, 1))]);
+    assert.deepEqual(lines(r), [{ v: [[0, 0], [1, 0], [1, 1]], closed: true }]);
+  });
+
+  it('a single polyline drawn back to its first point is written closed', () => {
+    const r = joinPieces([poly('0', [at(0, 0), at(1, 0), at(1, 1), at(0, 0)])]);
+    assert.deepEqual(lines(r), [{ v: [[0, 0], [1, 0], [1, 1]], closed: true }]);
+  });
+
+  it('three ends meeting at one spot are left apart there (which belong together is a guess)', () => {
+    const r = joinPieces([line('0', at(0, 0), at(1, 0)), line('0', at(1, 0), at(2, 0)), line('0', at(1, 0), at(1, 1))]);
+    assert.equal(lines(r).length, 3);
+  });
+
+  it('pieces on different layers, closed polylines and measurements are not joined', () => {
+    const r = joinPieces([line('0', at(0, 0), at(1, 0)), line('body', at(1, 0), at(2, 0)),
+      poly('0', [at(2, 0), at(3, 0), at(3, 1)], true), poly('0', [at(0, 0), at(0, 5)], false, { measure: true })]);
+    assert.equal(lines(r).length, 4);
+  });
+
+  it('the 2D export writes the joined polyline', () => {
+    const dxf = toDxf({ layers: [{ name: '0', color: 7 }], mode: '2d', entities: [
+      { layer: '0', type: 'line', geometry: { a: [X, Y, 5], b: [X + 1, Y, 6] }, props: {} },
+      { layer: '0', type: 'line', geometry: { a: [X + 1, Y, 7], b: [X + 2, Y, 8] }, props: {} }] });
+    assert.equal((dxf.match(/\r\nLWPOLYLINE\r\n/g) || []).length, 1);
   });
 });

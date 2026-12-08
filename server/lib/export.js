@@ -50,6 +50,57 @@ function flat(e) {
   return { ...e, geometry: g, height: q.p?.[2], real: q };
 }
 
+/**
+ * A 2D plan: lines and open polylines on the same layer that meet end to end (within 1 mm) become one polyline,
+ * whatever direction each was drawn in; one that comes back to its start (joined or drawn so) is closed. Only where exactly two ends
+ * meet: at a junction of three or more, which pieces belong together is a guess, so they stay apart there. Closed
+ * polylines and measurements stay as they are. The joined polyline takes the place of its first piece.
+ */
+export function joinPieces(entities) {
+  const key = (layer, p) => `${layer}\u0000${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`;
+  const open = (e) => e.type === 'line' || (e.type === 'polyline' && !e.geometry.closed && e.props?.measure !== true);
+  const verts = (e) => (e.type === 'line' ? [e.geometry.a, e.geometry.b] : e.geometry.v);
+  const ends = new Map();
+  entities.forEach((e, i) => {
+    if (!open(e)) return;
+    const v = verts(e);
+    for (const p of [v[0], v[v.length - 1]]) { const k = key(e.layer, p); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(i); }
+  });
+  const used = new Set();
+  // The other piece ending at p, when exactly two ends meet there and it is not taken yet.
+  const partner = (i, layer, p) => {
+    const list = ends.get(key(layer, p));
+    if (!list || list.length !== 2) return -1;
+    const j = list[0] === i ? list[1] : list[0];
+    return j === i || used.has(j) ? -1 : j;
+  };
+  const out = [];
+  entities.forEach((e, i) => {
+    if (used.has(i)) return;
+    if (!open(e)) { out.push(e); return; }
+    used.add(i);
+    const v = verts(e).slice();
+    let tail = i, head = i, pieces = 1;
+    for (let j; (j = partner(tail, e.layer, v[v.length - 1])) >= 0; tail = j, pieces++) {
+      used.add(j);
+      let w = verts(entities[j]);
+      if (key(e.layer, w[0]) !== key(e.layer, v[v.length - 1])) w = [...w].reverse();
+      v.push(...w.slice(1));
+    }
+    for (let j; (j = partner(head, e.layer, v[0])) >= 0; head = j, pieces++) {
+      used.add(j);
+      let w = verts(entities[j]);
+      if (key(e.layer, w[w.length - 1]) !== key(e.layer, v[0])) w = [...w].reverse();
+      v.unshift(...w.slice(0, -1));
+    }
+    // Back at its first point (joined, or drawn round without closing): a closed outline.
+    const closed = v.length > 3 && key(e.layer, v[0]) === key(e.layer, v[v.length - 1]);
+    if (pieces === 1 && !closed) { out.push(e); return; }
+    out.push({ ...e, type: 'polyline', geometry: { v: closed ? v.slice(0, -1) : v, closed } });
+  });
+  return out;
+}
+
 /** With an explicit + (no '-0.000': DECIMAL drops the sign of what rounds to zero). */
 const signed = (v, places) => { const t = DECIMAL(v, places); return t.startsWith('-') ? t : `+${t}`; };
 
@@ -77,7 +128,7 @@ export function measureTexts(v) {
  * lines and polylines as LWPOLYLINE. labels: TEXT beside each point (number, height, code) on its layer, textHeight metres.
  */
 export function toDxf({ layers, entities: input, mode = '3d', labels = null, textHeight = 0.25 }) {
-  const entities = mode === '2d' ? input.map(flat) : input;
+  const entities = mode === '2d' ? joinPieces(input.map(flat)) : input;
   let next = parseInt(HANDLES.FIRST_FREE, 16);
   const handle = () => (next++).toString(16).toUpperCase();
   const block = () => {

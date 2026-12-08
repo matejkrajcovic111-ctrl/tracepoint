@@ -217,7 +217,9 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   /** Show or hide the coloured area blocks (remembered per user). */
   const syncAreaToggle = () => {
     const on = blocks?.shown ?? true;
-    areaToggle.replaceChildren(icon(on ? AreasShownIcon : AreasHiddenIcon));
+    // Only the icon changes (the simpler interface's name under it stays).
+    const ic = icon(on ? AreasShownIcon : AreasHiddenIcon), old = areaToggle.querySelector('svg');
+    if (old) old.replaceWith(ic); else areaToggle.prepend(ic);
     areaToggle.title = t('area.show');
     areaToggle.classList.toggle('active', on);
   };
@@ -255,6 +257,10 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     if (!classic) { b.classList.add('labelled'); b.append(h('span', { class: 'tool-label' }, text)); }
     return b;
   };
+  const drawBtn = (d: (typeof DRAW_TOOLS)[number]) => {
+    const b = tool(d.icon, `${t(TOOL_KEYS[d.name])} (${d.alias})`, true, () => draw(d.name)); b.dataset.tool = d.name;
+    return labelled(b, t(d.name === 'polyline' ? 'tool.label.polyline' : TOOL_KEYS[d.name]));
+  };
   /** Arrow (selection box) or hand (only moves the view, the default). */
   const pointerBtns = new Map<'select' | 'pan', HTMLElement>();
   const pointerBtn = (p: 'select' | 'pan') => {
@@ -271,25 +277,26 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   // window is narrow); right-click on them or View → Toolbars switches them on and off. Saved per user.
   const bars: { id: string; name: string; buttons: (HTMLElement | null)[] }[] = [
     { id: 'nav', name: t('toolbar.nav'), buttons: [pointerBtn('select'), pointerBtn('pan')] },
-    { id: 'draw', name: t('toolbar.draw'), buttons: DRAW_TOOLS.map((d) => {
-      const b = tool(d.icon, `${t(TOOL_KEYS[d.name])} (${d.alias})`, true, () => draw(d.name)); b.dataset.tool = d.name; return labelled(b, t(TOOL_KEYS[d.name]));
-    }) },
+    { id: 'draw', name: t('toolbar.draw'), buttons: DRAW_TOOLS.filter((d) => classic || d.name !== 'intersection').map(drawBtn) },
     { id: 'modify', name: t('toolbar.modify'), buttons: [
-      tool(TrimIcon, `${t('modify.trim')} (TR)`, true, () => controller?.runCommand('trim')),
-      tool(ExtendIcon, `${t('modify.extend')} (EX)`, true, () => controller?.runCommand('extend')),
-      tool(BreakIcon, `${t('modify.break')} (BR)`, true, () => controller?.runCommand('break')),
+      // The simpler interface keeps Intersection with the other tools that work on existing lines.
+      ...(classic ? [] : DRAW_TOOLS.filter((d) => d.name === 'intersection').map(drawBtn)),
+      labelled(tool(TrimIcon, `${t('modify.trim')} (TR)`, true, () => controller?.runCommand('trim')), t('modify.trim')),
+      labelled(tool(ExtendIcon, `${t('modify.extend')} (EX)`, true, () => controller?.runCommand('extend')), t('modify.extend')),
+      labelled(tool(BreakIcon, `${t('modify.break')} (BR)`, true, () => controller?.runCommand('break')), t('modify.break')),
       // Match properties: pick an object, then click others to move them onto its layer (Enter / Esc ends).
-      tool(MatchPropIcon, `${t('modify.matchprop')} (MA)`, true, () => controller?.runCommand('matchprop'))] },
+      labelled(tool(MatchPropIcon, `${t('modify.matchprop')} (MA)`, true, () => controller?.runCommand('matchprop')), t('tool.label.match'))] },
     // Measure distance (DI): click points, the command line shows the distances; changes nothing.
     { id: 'measure', name: t('toolbar.measure'), buttons: [labelled(tool(DistanceIcon, `${t('modify.dist')} (DI)`, true, () => controller?.runCommand('dist')), t('tool.label.measure'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
-      tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()),
-      isMaster ? (() => { const b = tool(PolyCleanIcon, t('poly.button'), true, () => { lasso?.stop(); editor?.stop(); polyClean?.toggle(); }); b.classList.add('master'); polyBtn = b; return b; })() : null,
-      topLockBtn] },
+      labelled(tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), t('panel.layers')),
+      labelled(tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()), t('tool.label.clip')),
+      isMaster ? (() => { const b = tool(PolyCleanIcon, t('poly.button'), true, () => { lasso?.stop(); editor?.stop(); polyClean?.toggle(); }); b.classList.add('master'); polyBtn = b; return labelled(b, t('tool.label.clean')); })() : null,
+      labelled(topLockBtn, t('tool.label.top'))] },
     // Work areas: masters draw them (AREA) and can hide the coloured blocks.
     { id: 'project', name: t('toolbar.project'), buttons: [
-      isMaster ? (() => { const b = tool(AreaIcon, `${t('cad.tool.area')} (AREA)`, true, () => drawArea()); b.classList.add('master'); areaBtn = b; return b; })() : null,
-      isMaster ? areaToggle : null] },
+      isMaster ? (() => { const b = tool(AreaIcon, `${t('cad.tool.area')} (AREA)`, true, () => drawArea()); b.classList.add('master'); areaBtn = b; return labelled(b, t('tool.label.workArea')); })() : null,
+      isMaster ? labelled(areaToggle, t('tool.label.areas')) : null] },
   ];
   const usedBars = bars.map((b) => ({ ...b, buttons: b.buttons.filter((x): x is HTMLElement => !!x) })).filter((b) => b.buttons.length);
   const DRAG_TYPE = 'text/x-tp-toolbar';
