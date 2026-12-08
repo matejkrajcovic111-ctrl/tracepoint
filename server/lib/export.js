@@ -54,11 +54,11 @@ function flat(e) {
  * A 2D plan: lines and open polylines on the same layer that meet end to end (within 1 mm) become one polyline,
  * whatever direction each was drawn in; one that comes back to its start (joined or drawn so) is closed. Only where exactly two ends
  * meet: at a junction of three or more, which pieces belong together is a guess, so they stay apart there. Closed
- * polylines, measurements and contours stay as they are. The joined polyline takes the place of its first piece.
+ * polylines and measurements stay as they are. The joined polyline takes the place of its first piece.
  */
 export function joinPieces(entities) {
   const key = (layer, p) => `${layer}\u0000${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`;
-  const open = (e) => e.type === 'line' || (e.type === 'polyline' && !e.geometry.closed && e.props?.measure !== true && e.props?.contour == null);
+  const open = (e) => e.type === 'line' || (e.type === 'polyline' && !e.geometry.closed && e.props?.measure !== true);
   const verts = (e) => (e.type === 'line' ? [e.geometry.a, e.geometry.b] : e.geometry.v);
   const ends = new Map();
   entities.forEach((e, i) => {
@@ -187,11 +187,6 @@ export function toDxf({ layers, entities: input, mode = '3d', labels = null, tex
     // A measurement (DI): its values beside each stretch (2D: at Z 0 like everything else).
     if (e.type === 'polyline' && e.props?.measure === true) {
       for (const m of measureTexts((e.real ?? q).v)) textAt(e.layer, mode === '2d' ? [m.p[0], m.p[1], 0] : m.p, m.text);
-    }
-    // An index contour (every 5th): its height beside its middle vertex.
-    if (e.type === 'polyline' && e.props?.index === true && typeof e.props.contour === 'number') {
-      const m = q.v[Math.floor(q.v.length / 2)];
-      textAt(e.layer, m, DECIMAL(e.props.contour, 2));
     }
     // 2D: lines too become plain 2D polylines (LWPOLYLINE: x and y only, no Z anywhere).
     const lw = mode === '2d' && (e.type === 'line' || e.type === 'polyline');

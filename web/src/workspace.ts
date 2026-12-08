@@ -7,7 +7,7 @@ import { createPhotoController } from './photoview';
 import { STREET_VIEW_MAX_HEIGHT, streetViewAllowed } from './viewer/groundlookup';
 import { MAPS_SVG, PEGMAN_SVG, SPOTS_SVG } from './googleicons';
 import {
-  AreaIcon, AreasHiddenIcon, PlanAreaIcon, VolumeIcon, ContourIcon, CommentIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
+  AreaIcon, AreasHiddenIcon, PlanAreaIcon, VolumeIcon, CommentIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
   IntersectionIcon, MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon,
 } from './cadicons';
 import { polygonCleaner } from './polycleanui';
@@ -36,7 +36,6 @@ import { moveToolbar, normalizeToolbars, toggleToolbar } from './toolbarstate';
 import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey, toolbarPrefKey } from './docklayout';
 import { classicUi, setClassicUi } from './uimode';
 import { Quantity } from './quantity';
-import { openContours } from './contours';
 import { Comments } from './comments';
 import { startTour } from './tour';
 import { clearPref, getPref, setPref } from './prefs';
@@ -301,7 +300,6 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { id: 'calc', name: t('toolbar.calc'), buttons: [
       labelled(tool(VolumeIcon, `${t('modify.volume')} (VOL)`, true, () => controller?.runCommand('volume')), t('tool.label.volume')),
       labelled(tool(PlanAreaIcon, `${t('modify.planarea')} (AA)`, true, () => controller?.runCommand('planarea')), t('tool.label.planarea')),
-      labelled(tool(ContourIcon, `${t('modify.contour')} (VRS)`, true, () => controller?.runCommand('contour')), t('tool.label.contour')),
       labelled(tool(CommentIcon, `${t('modify.comment')} (KOM)`, true, () => controller?.runCommand('comment')), t('tool.label.comment'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
       labelled(tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), t('panel.layers')),
@@ -415,7 +413,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { label: t('menu.modify'), items: () => COMMANDS.flatMap((c) => [
       ...(['offset', 'break', 'addvertex'].includes(c) ? [{ separator: true, label: '' }] : []),
       { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) }]) },
-    { label: t('menu.calc'), items: () => (['volume', 'planarea', 'contour', 'comment'] as const).map((c) => (
+    { label: t('menu.calc'), items: () => (['volume', 'planarea', 'comment'] as const).map((c) => (
       { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) })) },
     // Point cloud (masters): add scans and cut or clean the cloud with the clipping box.
     ...(isMaster ? [{ label: t('menu.cloud'), master: true, items: () => [
@@ -684,12 +682,6 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       onSelection: (ids) => propsPanel.show(ids),
       onComment: (p) => void comments?.write(p),
       onQuantity: (kind, v) => void quantity?.run(kind, v),
-      dialogs: {
-        contour: () => {
-          if (!isMaster) { controller?.say(t('contour.masterOnly')); return; }
-          void openContours({ model: cad, projectId: project.id, say: (m) => controller?.say(m) });
-        },
-      },
       onToolChange: (name) => {
         if (name) { lasso?.stop(); editor?.stop(); } // a drawing tool takes the clicks: no area lasso or editing
         toolPanel.setTool(name);

@@ -143,13 +143,6 @@ export const PlanAreaIcon: IconNode = [
   ['path', { d: 'M8 11.5h7M8 14.5h5', ...W, 'stroke-width': '1.2' }],
 ];
 
-/** Contours: nested brown lines. */
-export const ContourIcon: IconNode = [
-  ['path', { d: 'M3 18c3-1 4-5 9-5s6 4 9 5', class: 'ic-orange', ...W, 'stroke-width': '1.4' }],
-  ['path', { d: 'M6 13c2-2 3-5 6-5s4 3 6 5', ...W, 'stroke-width': '1.3' }],
-  ['path', { d: 'M9.5 8.5c1-1.5 1.5-3 2.5-3s1.5 1.5 2.5 3', ...W, 'stroke-width': '1.2' }],
-];
-
 /** Comment: a speech bubble. */
 export const CommentIcon: IconNode = [
   ['path', { d: 'M4 5h16v11H10l-4 4v-4H4z', ...W, 'stroke-width': '1.4' }],

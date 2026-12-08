@@ -36,28 +36,3 @@ describe('measurement polylines', () => {
     assert.ok(!plain.includes('d=5.000'));
   });
 });
-
-describe('contour lines', () => {
-  it('a polyline keeps its contour height (and whether it is an index line); nonsense is dropped', () => {
-    assert.deepEqual(validateEntity('polyline', { v: [A, B] }, { contour: 255.5 }).props, { contour: 255.5 });
-    assert.deepEqual(validateEntity('polyline', { v: [A, B] }, { contour: 255, index: true }).props, { contour: 255, index: true });
-    assert.deepEqual(validateEntity('polyline', { v: [A, B] }, { contour: 'x', index: true }).props, {});
-    assert.deepEqual(validateEntity('line', { a: A, b: B }, { contour: 255 }).props, {});
-  });
-});
-
-describe('contour lines in the DXF', () => {
-  it('an index contour gets its height as TEXT on its layer (2D and 3D); other contours none', () => {
-    const layers = [{ name: '0', color: 7 }, { name: 'VRSTEVNICE_HLAVNE', color: 7 }];
-    const v = [[A[0], A[1], 255], [A[0] + 10, A[1], 255], [A[0] + 20, A[1], 255]];
-    const entities = [{ layer: 'VRSTEVNICE_HLAVNE', type: 'polyline', geometry: { v, closed: false }, props: { contour: 255, index: true } },
-      { layer: '0', type: 'polyline', geometry: { v: v.map(([x, y]) => [x, y + 5, 255.5]), closed: false }, props: { contour: 255.5 } }];
-    for (const mode of ['2d', '3d']) {
-      const dxf = toDxf({ layers, entities, mode });
-      const texts = dxf.split('\r\n').map((l, i, all) => (l === 'TEXT' ? all.slice(i, i + 30) : null)).filter(Boolean);
-      assert.equal(texts.length, 1, mode);
-      assert.ok(texts[0].includes('255.00'));
-      assert.ok(texts[0].includes('VRSTEVNICE_HLAVNE'));
-    }
-  });
-});

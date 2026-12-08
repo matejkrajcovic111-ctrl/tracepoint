@@ -64,8 +64,6 @@ export interface CadUi {
   drawArea?: () => void;
   /** Volume (VOL) or Area (AA) finished: calculate over this outline (temporary). */
   onQuantity?: (kind: 'volume' | 'planarea', v: V3[]) => void;
-  /** Commands that open a window instead of asking in the command line (Contours). */
-  dialogs?: Partial<Record<CommandName, () => void>>;
   /** Comment (KOM): a point was clicked; write the comment there. */
   onComment?: (p: V3) => void;
 }
@@ -649,8 +647,6 @@ export class CadController {
     if (this.grip) this.cancelGrip();
     if (this.box) this.cancelBox();
     this.renderer.setMeasure(null);
-    const dialog = this.ui.dialogs?.[name];
-    if (dialog) { this.say(commandLabel(name)); dialog(); return; }
     const ctx = { get: (id: number) => this.model.entities.get(id), visible: () => this.model.visibleEntities(), editable: () => this.editable() };
     this.cmd = makeCommand(name, ctx);
     this.repeat = () => this.runCommand(name);

@@ -62,7 +62,7 @@ const toScan = (r) => ({
   sourceBytes: r.source_bytes, pointCount: r.point_count,
   min: r.min_x == null ? null : [r.min_x, r.min_y, r.min_z],
   max: r.max_x == null ? null : [r.max_x, r.max_y, r.max_z],
-  addedAt: r.added_at, convertedAt: r.converted_at, classifiedAt: r.classified_at ?? null, densify: !!r.densify,
+  addedAt: r.added_at, convertedAt: r.converted_at, densify: !!r.densify,
   // The uploaded files (names and sizes only), for the upload dialog's duplicate warning.
   sourceFiles: JSON.parse(r.source_files || '[]').map((f) => ({ name: f.name, bytes: f.bytes })),
   // The version (conversion time) in the path: a re-converted octree is never mixed with a cached old one. Not a
@@ -617,7 +617,7 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
   app.use('/api', photosRouter({ cfg, db, access }));
   app.get('/data/photos/:id/:cam/:file', photoDataRoute({ cfg, db, access }));
   app.use('/api', pointExportRouter({ cfg, db, access, exports: pointExports ?? createPointExports({ cfg }) }));
-  app.use('/api', volumeRouter({ cfg, db, live, access }));
+  app.use('/api', volumeRouter({ cfg, db, access }));
   app.use('/api', commentsRouter({ db, live, access }));
   app.use('/api', layersRouter({ cfg, db, live, access }));
   app.use('/api', entitiesRouter({ db, live, access }));

@@ -38,11 +38,7 @@ export function validateEntity(type, geometry, props = {}) {
       const v = geometry.v;
       if (!Array.isArray(v) || v.length < 2 || v.length > MAX_VERTICES) fail(400, `A polyline needs 2 to ${MAX_VERTICES} vertices.`);
       // props.measure: a measurement drawn with DI (its values are shown and exported beside it).
-      // props.contour: a contour line's height (index: every 5th, labelled in the DXF).
-      const kept = props.measure === true ? { measure: true }
-        : typeof props.contour === 'number' && Number.isFinite(props.contour) && Math.abs(props.contour) < 1e5
-          ? { contour: props.contour, ...(props.index === true ? { index: true } : {}) } : {};
-      return { geometry: { v: v.map((p, i) => vec(p, `Vertex ${i + 1}`)), closed: geometry.closed === true }, props: kept };
+      return { geometry: { v: v.map((p, i) => vec(p, `Vertex ${i + 1}`)), closed: geometry.closed === true }, props: props.measure === true ? { measure: true } : {} };
     }
     default: {
       const r = geometry.r;
