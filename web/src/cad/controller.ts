@@ -64,6 +64,8 @@ export interface CadUi {
   drawArea?: () => void;
   /** Volume (VOL) or Area (AA) finished: calculate over this outline (temporary). */
   onQuantity?: (kind: 'volume' | 'planarea' | 'contour', v: V3[], interval?: number) => void;
+  /** Comment (KOM): a point was clicked; write the comment there. */
+  onComment?: (p: V3) => void;
 }
 
 type SelectMode = 'replace' | 'add' | 'remove';
@@ -708,6 +710,7 @@ export class CadController {
     const path = cmd.measured();
     if (path) this.renderer.setMeasure(path, this.ui.measureParts());
     if (step.quantity) this.ui.onQuantity?.(step.quantity.kind, step.quantity.v, step.quantity.interval);
+    if (step.comment) this.ui.onComment?.(step.comment);
     if (step.measure) {
       this.busy = true;
       try { await this.saveMeasurement(step.measure); } catch (err) { this.fail(err); } finally { this.busy = false; }

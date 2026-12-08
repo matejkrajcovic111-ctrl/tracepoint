@@ -11,7 +11,7 @@ import {
 } from './modify';
 
 export type CommandName = 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'break'
-  | 'breakatpoint' | 'join' | 'explode' | 'addvertex' | 'delvertex' | 'matchprop' | 'dist' | 'volume' | 'planarea' | 'contour';
+  | 'breakatpoint' | 'join' | 'explode' | 'addvertex' | 'delvertex' | 'matchprop' | 'dist' | 'volume' | 'planarea' | 'contour' | 'comment';
 
 export const COMMANDS: CommandName[] = ['move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'break',
   'breakatpoint', 'join', 'explode', 'addvertex', 'delvertex', 'matchprop'];
@@ -19,7 +19,7 @@ export const COMMANDS: CommandName[] = ['move', 'copy', 'rotate', 'scale', 'mirr
 /** The name to type for each command (menus show it). */
 export const COMMAND_ALIAS: Record<CommandName, string> = {
   move: 'M', copy: 'C', rotate: 'R', scale: 'SC', mirror: 'MI', offset: 'OF', trim: 'TRIM', extend: 'EX', break: 'BREAK',
-  breakatpoint: 'BRP', join: 'JOIN', explode: 'X', addvertex: 'AV', delvertex: 'DV', matchprop: 'MA', dist: 'DI', volume: 'VOL', planarea: 'AA', contour: 'VRS',
+  breakatpoint: 'BRP', join: 'JOIN', explode: 'X', addvertex: 'AV', delvertex: 'DV', matchprop: 'MA', dist: 'DI', volume: 'VOL', planarea: 'AA', contour: 'VRS', comment: 'KOM',
 };
 
 /** Everything that may be typed (the names above, the full English names and AutoCAD's other short forms). */
@@ -31,6 +31,7 @@ export const COMMAND_ALIASES: Record<string, CommandName | 'selectsimilar' | 'se
   EXPLODE: 'explode', AV: 'addvertex', ADDVERTEX: 'addvertex', DV: 'delvertex', DELVERTEX: 'delvertex',
   MA: 'matchprop', MATCHPROP: 'matchprop', DI: 'dist', DIST: 'dist', MEA: 'dist', MEASUREGEOM: 'dist', SS: 'selectsimilar', SELECTSIMILAR: 'selectsimilar', ALL: 'selectall',
   VOL: 'volume', VOLUME: 'volume', AA: 'planarea', VRS: 'contour', CONTOUR: 'contour', CONTOURS: 'contour',
+  KOM: 'comment', COMMENT: 'comment', NOTE: 'comment',
 };
 
 export interface NewItem { layerId: number; type: EntityType; geometry: Geometry; props?: Record<string, unknown> }
@@ -41,7 +42,7 @@ export interface Change {
 }
 /** measure: a measured path (DI) to save as a measurement polyline on the layer MERANIE. quantity: an outline to
  *  calculate a volume or an area over (temporary, nothing saved). */
-export interface Step { change?: Change; say?: string; end?: boolean; measure?: V3[]; quantity?: { kind: 'volume' | 'planarea' | 'contour'; v: V3[]; interval?: number } }
+export interface Step { change?: Change; say?: string; end?: boolean; measure?: V3[]; quantity?: { kind: 'volume' | 'planarea' | 'contour'; v: V3[]; interval?: number }; comment?: V3 }
 export interface CommandCtx {
   get(id: number): Entity | undefined;
   /** Visible objects: cutting edges and boundaries. */
@@ -516,6 +517,16 @@ class Outline extends Command {
   }
 }
 
+/** Comment (KOM): click where it belongs; the text is written in a box there. */
+class PinComment extends Command {
+  phase: Phase = 'point';
+  prompt() { return t('cmd.commentPoint'); }
+  point(p: V3): Step { return { comment: p, end: true }; }
+  preview(cursor: V3 | null): [V3, V3][] { this.cursor = cursor; return []; }
+  from() { return null; }
+  enter(): Step { return { end: true }; }
+}
+
 export function makeCommand(name: CommandName, ctx: CommandCtx): Command {
   switch (name) {
     case 'move': case 'copy': case 'rotate': case 'scale': case 'mirror': return new Transform(name, ctx);
@@ -526,6 +537,7 @@ export function makeCommand(name: CommandName, ctx: CommandCtx): Command {
     case 'matchprop': return new MatchProp(name, ctx);
     case 'dist': return new Distance(name, ctx);
     case 'volume': case 'planarea': case 'contour': return new Outline(name, ctx);
+    case 'comment': return new PinComment(name, ctx);
     default: return new OnSelection(name, ctx);
   }
 }

@@ -243,6 +243,24 @@ const MIGRATIONS = [
   `
   UPDATE areas SET status = 'ready', needs_rebuild = 0, error = NULL;
   `,
+  // 18: comments and tasks pinned at a point in 3D (a task can be assigned and ticked done)
+  `
+  CREATE TABLE comments (
+    id          INTEGER PRIMARY KEY,
+    project_id  INTEGER NOT NULL REFERENCES projects(id),
+    x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+    text        TEXT NOT NULL,
+    author_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    task        INTEGER NOT NULL DEFAULT 0,
+    assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    done_at     TEXT,
+    done_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    deleted_at  TEXT
+  );
+  CREATE INDEX comments_project ON comments(project_id);
+  `,
 ];
 
 /** Settings a master's choice sets for everyone (not the panel layout, the point code or per-project state). */

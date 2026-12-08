@@ -62,7 +62,7 @@ describe('database update 10', () => {
     const db = openDb(path.join(dir, 'x.db'));
     try {
       // Back to the state before update 10.
-      db.exec('ALTER TABLE sessions DROP COLUMN last_used_at; DROP INDEX operations_redo; DROP TABLE parcel_tiles; DROP TABLE deletion_scans; DROP TABLE deletions; ALTER TABLE scans DROP COLUMN classify_method; ALTER TABLE scans DROP COLUMN classified_at; ALTER TABLE scans DROP COLUMN densify; ALTER TABLE scans DROP COLUMN denoise_trash_id; ALTER TABLE projects DROP COLUMN auto_denoise; PRAGMA user_version = 9');
+      db.exec('DROP TABLE comments; ALTER TABLE sessions DROP COLUMN last_used_at; DROP INDEX operations_redo; DROP TABLE parcel_tiles; DROP TABLE deletion_scans; DROP TABLE deletions; ALTER TABLE scans DROP COLUMN classify_method; ALTER TABLE scans DROP COLUMN classified_at; ALTER TABLE scans DROP COLUMN densify; ALTER TABLE scans DROP COLUMN denoise_trash_id; ALTER TABLE projects DROP COLUMN auto_denoise; PRAGMA user_version = 9');
       db.exec("INSERT INTO projects (id, name) VALUES (1, 'P')");
       const scan = (id, cleaned) => db.prepare(`INSERT INTO scans (id, project_id, name, kind, status, source_files, denoise_level, denoised_at)
         VALUES (?, 1, 's', 'slam', 'ready', '[]', ?, ?)`).run(id, cleaned ? 'strong' : null, cleaned ? '2026-11-28T11:00:00Z' : null);

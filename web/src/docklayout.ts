@@ -10,7 +10,7 @@ export interface Columns { left: string[][]; right: string[][] }
  */
 export function defaultColumns(isMaster: boolean, classic = true): Columns {
   return {
-    left: isMaster ? [['project'], ['layers', 'areas']] : [['layers']],
+    left: isMaster ? [['project'], ['layers', 'areas', 'comments']] : [['layers', 'comments']],
     right: classic ? [['properties'], ['display', 'cad', 'tool']] : [['properties', 'tool'], ['display', 'cad']],
   };
 }

@@ -13,15 +13,15 @@ describe('docked layout', () => {
   });
   it('masters: Project over Layers | Areas on the left, Properties over Point cloud | CAD | Tool on the right', () => {
     assert.deepEqual(defaultColumns(true), {
-      left: [['project'], ['layers', 'areas']],
+      left: [['project'], ['layers', 'areas', 'comments']],
       right: [['properties'], ['display', 'cad', 'tool']],
     });
   });
   it('workers (no Project, no Areas): Layers alone on the left', () => {
-    assert.deepEqual(defaultColumns(false), { left: [['layers']], right: [['properties'], ['display', 'cad', 'tool']] });
+    assert.deepEqual(defaultColumns(false), { left: [['layers', 'comments']], right: [['properties'], ['display', 'cad', 'tool']] });
   });
   it('knows which column and group a panel belongs to (to reopen it there)', () => {
-    assert.deepEqual(columnOf('areas', true), { side: 'left', group: ['layers', 'areas'] });
+    assert.deepEqual(columnOf('areas', true), { side: 'left', group: ['layers', 'areas', 'comments'] });
     assert.deepEqual(columnOf('tool', false), { side: 'right', group: ['display', 'cad', 'tool'] });
     assert.equal(columnOf('viewport', true), null);
   });
@@ -30,13 +30,13 @@ describe('docked layout', () => {
 describe('docked layout, the simpler interface', () => {
   it('masters: Project over Layers | Areas; Properties | Tool, with Point cloud | CAD below (closed at the start)', () => {
     assert.deepEqual(defaultColumns(true, false), {
-      left: [['project'], ['layers', 'areas']],
+      left: [['project'], ['layers', 'areas', 'comments']],
       right: [['properties', 'tool'], ['display', 'cad']],
     });
     assert.deepEqual(closedAtStart(false), ['display', 'cad']);
   });
   it('workers: Layers alone on the left', () => {
-    assert.deepEqual(defaultColumns(false, false).left, [['layers']]);
+    assert.deepEqual(defaultColumns(false, false).left, [['layers', 'comments']]);
   });
   it('Point cloud reopens under Properties', () => {
     assert.deepEqual(columnOf('display', true, false), { side: 'right', group: ['display', 'cad'] });

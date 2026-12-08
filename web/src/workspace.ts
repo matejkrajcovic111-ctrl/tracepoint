@@ -7,7 +7,7 @@ import { createPhotoController } from './photoview';
 import { STREET_VIEW_MAX_HEIGHT, streetViewAllowed } from './viewer/groundlookup';
 import { MAPS_SVG, PEGMAN_SVG, SPOTS_SVG } from './googleicons';
 import {
-  AreaIcon, AreasHiddenIcon, PlanAreaIcon, VolumeIcon, ContourIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
+  AreaIcon, AreasHiddenIcon, PlanAreaIcon, VolumeIcon, ContourIcon, CommentIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
   IntersectionIcon, MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon,
 } from './cadicons';
 import { polygonCleaner } from './polycleanui';
@@ -15,7 +15,7 @@ import { deletionsController, type CleanBody } from './deletionsui';
 import { ParcelLayer } from './viewer/parcellayer';
 import { symbolKeyButton } from './symbolkeyui';
 import { createDockview, type DockviewApi, type IContentRenderer } from 'dockview-core';
-import { api, setAreaContext, type Area, type Entity, type Layer, type Project, type User, type V3 } from './api';
+import { api, setAreaContext, type Area, type Comment as PinnedComment, type Entity, type Layer, type Project, type User, type V3 } from './api';
 import { AreaBlocks } from './areas/blocks';
 import { openAreaDialog } from './areas/dialog';
 import { areaExtent, scanTouchesArea, showsInArea, type P2 } from './areas/geom';
@@ -37,6 +37,7 @@ import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey,
 import { classicUi, setClassicUi } from './uimode';
 import { Quantity } from './quantity';
 import { addContours } from './contours';
+import { Comments } from './comments';
 import { startTour } from './tour';
 import { clearPref, getPref, setPref } from './prefs';
 import { DisplayPanel } from './panels/display';
@@ -69,6 +70,7 @@ const PANELS: { id: string; title: Key }[] = [
   { id: 'tool', title: 'panel.tool' },
   { id: 'command', title: 'panel.command' },
   { id: 'areas', title: 'panel.areas' },
+  { id: 'comments', title: 'panel.comments' },
 ];
 /** Panels only masters have: the clouds of the whole project and the work areas (workers work in their area). */
 const MASTER_PANELS = new Set(['project', 'areas']);
@@ -188,6 +190,9 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
   let blocks: AreaBlocks | null = null;
   /** Volume and Area results (temporary). */
   let quantity: Quantity | null = null;
+  let comments: Comments | null = null;
+  /** The Comments panel's place; its content comes once the 3D view exists. */
+  const commentsHost = h('div', { class: 'panel-host' });
   /** Keep or remove the points inside the clipping box (master, Point cloud menu). */
   let cleanPoints: ((mode: 'keep' | 'remove') => void) | null = null;
   /** Polygon cleaning (masters): polygons over the 3D view, then Delete selected / Delete other. */
@@ -296,7 +301,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { id: 'calc', name: t('toolbar.calc'), buttons: [
       labelled(tool(VolumeIcon, `${t('modify.volume')} (VOL)`, true, () => controller?.runCommand('volume')), t('tool.label.volume')),
       labelled(tool(PlanAreaIcon, `${t('modify.planarea')} (AA)`, true, () => controller?.runCommand('planarea')), t('tool.label.planarea')),
-      labelled(tool(ContourIcon, `${t('modify.contour')} (VRS)`, true, () => controller?.runCommand('contour')), t('tool.label.contour'))] },
+      labelled(tool(ContourIcon, `${t('modify.contour')} (VRS)`, true, () => controller?.runCommand('contour')), t('tool.label.contour')),
+      labelled(tool(CommentIcon, `${t('modify.comment')} (KOM)`, true, () => controller?.runCommand('comment')), t('tool.label.comment'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
       labelled(tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), t('panel.layers')),
       labelled(tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()), t('tool.label.clip')),
@@ -409,7 +415,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { label: t('menu.modify'), items: () => COMMANDS.flatMap((c) => [
       ...(['offset', 'break', 'addvertex'].includes(c) ? [{ separator: true, label: '' }] : []),
       { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) }]) },
-    { label: t('menu.calc'), items: () => (['volume', 'planarea', 'contour'] as const).map((c) => (
+    { label: t('menu.calc'), items: () => (['volume', 'planarea', 'contour', 'comment'] as const).map((c) => (
       { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) })) },
     // Point cloud (masters): add scans and cut or clean the cloud with the clipping box.
     ...(isMaster ? [{ label: t('menu.cloud'), master: true, items: () => [
@@ -472,6 +478,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     tool: () => toolPanel.element,
     command: () => commandPanel,
     areas: () => areasPanel.element,
+    comments: () => commentsHost,
   };
   dock = createDockview(dockEl, {
     // Our own theme: without one dockview puts its dark default theme on the inner element, whose fixed colours
@@ -664,6 +671,9 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     cadSettings.onLabels((p, size) => { cadRenderer?.setLabelParts(p); cadRenderer?.setLabelSize(size); });
     cadRenderer.setMeasureParts(() => cadSettings.measureParts);
     quantity = new Quantity(view, project.id);
+    comments = new Comments(view, project.id, user);
+    commentsHost.append(comments.element);
+    void comments.load();
     controller = new CadController(view, cad, cadRenderer, {
       log: cmdLog, input: cmdInput, pointCode: () => toolPanel.pointCode, vertexPoints: () => toolPanel.vertexPoints, measureParts: () => cadSettings.measureParts, cursorSize: () => cadSettings.cursorSize, aids, userId: user.id,
       onPoint: (n) => toolPanel.pointSaved(n),
@@ -672,6 +682,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
         drawArea: () => { polyClean?.off(); editor?.stop(); lasso?.start(); },
       } : {}),
       onSelection: (ids) => propsPanel.show(ids),
+      onComment: (p) => void comments?.write(p),
       onQuantity: (kind, v, interval) => {
         if (kind !== 'contour') { void quantity?.run(kind, v); return; }
         const say = (m: string) => controller?.say(m);
@@ -804,6 +815,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     else if ((msg.type === 'area-changed' || msg.type === 'area-deleted') && msg.projectId === project.id) void reloadAreas();
     else if (msg.type === 'entity-deleted' && msg.projectId === project.id) cad.removeEntity(Number(msg.entityId));
     else if (msg.type === 'entities-reload' && msg.projectId === project.id) void cad.reloadEntities();
+    else if (msg.type === 'comment' && msg.projectId === project.id) comments?.upsert(msg.comment as PinnedComment);
+    else if (msg.type === 'comment-deleted' && msg.projectId === project.id) comments?.remove(Number(msg.commentId));
     else if (msg.type === 'scan-clean-failed') toast(`${t('scans.cleanFailed')}: ${String(msg.error ?? '')}`, 'error', 9000);
   });
 }

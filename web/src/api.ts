@@ -288,6 +288,13 @@ export const api = {
   /** Volume / Area over the scans shown (temporary, nothing stored). */
   quantity: (projectId: number, b: { outline: [number, number, number][]; scanIds: number[]; classes: number[] | null }) =>
     request<QuantityResult>('POST', `/api/projects/${projectId}/quantity`, b),
+  /** Comments and tasks pinned in 3D. */
+  comments: (projectId: number) => request<Comment[]>('GET', `/api/projects/${projectId}/comments`),
+  addComment: (projectId: number, b: { p: V3; text: string; task: boolean; assigneeId: number | null }) => request<Comment>('POST', `/api/projects/${projectId}/comments`, b),
+  updateComment: (id: number, b: { text?: string; task?: boolean; assigneeId?: number | null; done?: boolean }) => request<Comment>('PATCH', `/api/comments/${id}`, b),
+  deleteComment: (id: number) => request<void>('DELETE', `/api/comments/${id}`),
+  /** Who a task can be assigned to: the project's members and the masters. */
+  people: (projectId: number) => request<{ id: number; displayName: string }[]>('GET', `/api/projects/${projectId}/people`),
   /** Contour lines over the scans shown (to add to the drawing). */
   contours: (projectId: number, b: { outline: [number, number, number][]; scanIds: number[]; classes: number[] | null; interval: number }) =>
     request<{ lines: { v: V3[]; closed: boolean }[]; points: number }>('POST', `/api/projects/${projectId}/contours`, b),
@@ -321,4 +328,11 @@ export interface QuantityResult {
   points: number; above?: number; below?: number; area?: number; surface?: number; maxHeight?: number; maxDepth?: number;
   cell?: number; emptyShare?: number; plane?: { cx: number; cy: number; cz: number; a: number; b: number };
   highlight?: { nx: number; ny: number; minX: number; minY: number; cell: number; h: string; mask: string };
+}
+
+/** A comment or task pinned at a point in 3D. */
+export interface Comment {
+  id: number; projectId: number; p: V3; text: string; authorId: number | null; authorName: string | null;
+  task: boolean; assigneeId: number | null; assigneeName: string | null; doneAt: string | null; doneByName: string | null;
+  createdAt: string; updatedAt: string;
 }
