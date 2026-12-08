@@ -92,8 +92,14 @@ niektoré chýbajú). Fotky ostávajú so skenom aj v koši.
 ## Obrazovka
 
 - **Horná lišta**: logo (späť na projekty), verzia, projekt alebo pracovná oblasť a ponuky **Súbor**, **Upraviť**,
-  **Zobrazenie**, **Kresliť**, **Zmeniť**, **Mračno bodov** (hlavní) a **Projekt**. Vpravo: svetlá / tmavá téma, **celá
-  obrazovka**, vaše meno a rola, odhlásenie.
+  **Zobrazenie**, **Kresliť**, **Zmeniť**, **Výpočty**, **Mračno bodov** (hlavní) a **Projekt**. Vpravo: svetlá /
+  tmavá téma, **celá obrazovka**, vaše meno a rola, odhlásenie.
+- tracepoint sa otvorí v **jednoduchšom rozhraní**: hlavné nástroje majú názov pod ikonou, príkazový riadok je jeden
+  pás pod 3D pohľadom, panel Mračno bodov ukazuje bežné nastavenia (ostatné pod **Rozšírené**) a panely Mračno bodov
+  a CAD sú na začiatku zatvorené (otvoríte ich cez **Zobrazenie → Okná**). Pri prvom spustení ukáže prehliadka v
+  štyroch krokoch základy; **Zobrazenie → Ukázať prehliadku znova** ju zopakuje. **Zobrazenie → Klasické rozhranie**
+  vráti predchádzajúce rozloženie so všetkými panelmi nástrojov a panelmi; každé rozhranie si pamätá vlastné
+  rozloženie.
 - **Celá obrazovka** (tlačidlo alebo **Zobrazenie → Celá obrazovka**) skryje karty a adresný riadok prehliadača; to
   isté tlačidlo alebo `Esc` ich vráti. Rovnako funguje `F11` a vtedy `Esc` ostáva voľné na zrušenie príkazu.
   tracepoint vo vlastnom okne ako program: v Chrome alebo Edge v ponuke prehliadača nainštalujte stránku ako
@@ -214,6 +220,27 @@ kliknutí príkazový riadok ukáže posledný úsek: dĺžku na mape **d**, 3D 
 druhého úseku aj súčty. Zmeraná čiara ostane na obrazovke s hodnotami zaškrtnutými v **CAD → Meranie pri kurzore** pri
 každom úseku. `Enter` alebo pravé tlačidlo ju uloží ako lomenú čiaru do vašej osobnej vrstvy **MERANIE** (vznikne pri
 prvom použití) aj s hodnotami; export DXF ich zapíše ako text vedľa nej. `Esc` meranie zahodí.
+
+## Objem a plocha
+
+**Výpočty → Objem** (`VOL`) a **Výpočty → Plocha** (`AA`) merajú nad zobrazenými skenmi; do výkresu sa nič nepridá.
+Kliknite rohy obrysu (pri objeme: na teréne okolo kopy), potom `Enter` alebo pravé tlačidlo; `Esc` zruší. Server
+počíta na mriežke z bodov pod obrysom a započítané bunky sa v pohľade zafarbia.
+
+- **Objem**: základňa je rovina cez kliknuté rohy. Ukáže objem nad základňou, pod ňou a rozdiel (nad − pod),
+  najvyšší a najhlbší bod a s **hustotou** (t/m³, napr. 1,6) aj tony. Pri jame ukáže materiál, ktorý chýba po
+  základňu.
+- **Plocha**: plocha v pôdoryse, obvod a plocha povrchu nad naskenovaným terénom.
+
+Bunky bez bodov sa doplnia zo susedných; výsledok povie, koľko plochy to bolo.
+
+## Komentáre a úlohy
+
+**Výpočty → Komentár** (`KOM`): kliknite na bod, ktorého sa týka, a napíšte ho (`Ctrl+Enter` uloží, `Esc` zruší).
+Zaškrtnutím **Úloha** z neho urobíte úlohu, priradíte ju niekomu a keď je hotová, zaškrtnete **Hotovo**. Špendlíky
+sú v 3D pohľade: modrý komentár, oranžová otvorená úloha, zelená hotová. Panel **Komentáre** ich vypíše (**Všetky**,
+**Otvorené úlohy**, **Moje úlohy**); kliknutím na jeden tam preletíte. Všetci v projekte vidia zmeny hneď; pracovník
+vidí, pridáva a dozvie sa len o tých vo svojich pracovných oblastiach a úlohu možno dať len niekomu, kto ju vidí.
 
 ## Vrstvy
 
@@ -381,7 +408,8 @@ Na stránke projektov pravé tlačidlo na projekte → **Klasifikovať…**. Ka�
 (2 terén, 6 budova, …), takže ich prečítajú aj iné programy.
 
 - **Terén**: ulice, chodníky, dvory a podlahy pod všetkým, čo na nich stojí (steny, autá, stromy, ľudia); ostatné
-  bude *Nezaradené*. Beží na serveri, asi 4 minúty na 100 miliónov bodov. Veľké ploché strechy videné zhora sa môžu
+  bude *Nezaradené*. Beží na serveri na všetkých jadrách (nájsť terén v 188 miliónoch bodov trvalo na 14 jadrách asi
+  70 s; k tomu prestavba skenu). Veľké ploché strechy videné zhora sa môžu
   brať ako terén.
 - **AI (model ulíc)**: budovy, nízka / stredná / vysoká vegetácia, stĺpy, autá, ploty, vodorovné značenie, vedenia,
   stĺpiky, smetné koše a ľudia, neurónovou sieťou na počítači s grafickou kartou (*klasifikačná služba*, spúšťa sa tam

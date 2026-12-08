@@ -3,7 +3,52 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
-## Unreleased
+## 1.2.0 · 2026-12-08
+
+### Interface
+
+- **Simpler interface** by default: the main tools named under their icons, the command line as one bar under the
+  3D view, the Point cloud panel with the everyday settings (the rest under Advanced), Properties with nothing
+  selected says how to select and what the drawing holds, and labels that would cover one already shown are left
+  out (zoom in to see them). A four-step tour the first time (View → Show the tour again). **View → Classic
+  interface** brings back the previous layout exactly; each interface keeps its own layout and toolbars.
+- The Import dialog no longer opens the file picker by itself.
+
+### Calculations
+
+- **Volume** (`VOL`) and **Area** (`AA`) in the new Calculations menu: click an outline over the scans shown; the
+  server gives the volume above / below a base plane through the corners and the net, tonnes from a density, or the
+  plan and surface area and perimeter. Nothing is added to the drawing.
+- **Comments and tasks pinned in 3D** (`KOM`): a comment or a task (assigned, ticked done) at a point, pins in the 3D
+  view and a Comments panel (all / open tasks / my tasks). Everyone in the project sees changes at once; workers
+  only those inside their own work areas.
+
+### Drawing
+
+- **Intersection** (`IN`): click two lines, a point at their crossing in plan, also on their extensions.
+- Snapping to the nearest point on a line (NEA) is where the cross is, also in perspective and for lines running
+  past the camera; the cursor never picks hidden classes and, among the points on top, the one nearest the cross.
+- **Lineweights** in the 3D view (LWT switch in the status bar, off by default).
+- The Line tool is gone (Polyline draws lines) and so is Points on vertices (BV; the option while drawing polylines
+  stays); codes go only on single points. The 2D DXF joins lines and polylines that meet end to end into one.
+- Area editing: `Ctrl+Z` with nothing left to undo in the edit does nothing, areas that gain or lose drawing are
+  announced, and restoring scans from the bin tells the workers of the areas they touch.
+
+### Cadastre parcels
+
+- Drawn on the ground: each corner on the scanned ground, straight between corners; shown within 30 / 100 / 250 /
+  500 m of the scans (Display, 100 m by default).
+
+### Coordinates
+
+- **Positive S-JTSK** (X and Y without the minus sign) is turned negative everywhere: uploads while converting,
+  photo indexes and TXT imports, and projects from before once at startup (drawing, history, areas, pending
+  deletions, photos, scans). A project with positive coordinates no longer lands thousands of kilometres off.
+
+### Opening a project
+
+- Faster with many scans and photos: work-area blocks keep their materials across rebuilds, photo capture times
+  sort with one shared collator (a 16 000-photo project: 50 ms → 3 ms), scan changes reach the panels once per frame.
 
 ### Speed: every core of whatever server it runs on
 

@@ -94,8 +94,13 @@ scan's row shows how many photos it has (orange while some are missing). Photos 
 ## The screen
 
 - **Top bar**: the logo (back to the projects), the version, the project or work area, and the menus **File**,
-  **Edit**, **View**, **Draw**, **Modify**, **Point cloud** (masters) and **Project**. At the right: light / dark
-  theme, **full screen**, your name and role, sign out.
+  **Edit**, **View**, **Draw**, **Modify**, **Calculations**, **Point cloud** (masters) and **Project**. At the right:
+  light / dark theme, **full screen**, your name and role, sign out.
+- tracepoint opens in the **simpler interface**: the main tools are named under their icons, the command line is one
+  bar under the 3D view, the Point cloud panel shows the everyday settings (the rest under **Advanced**), and the
+  Point cloud and CAD panels start closed (**View → Windows** opens them). A four-step tour shows the basics the
+  first time; **View → Show the tour again** repeats it. **View → Classic interface** brings back the previous
+  layout with every toolbar and panel; each interface keeps its own layout.
 - **Full screen** (the button, or **View → Full screen**) hides the browser's tabs and address bar; the same button
   or `Esc` brings them back. `F11` does the same, and there `Esc` stays free for cancelling a command. For tracepoint
   in its own window, like a program: in Chrome or Edge, install the page as an app from the browser's menu.
@@ -218,6 +223,28 @@ line shows the last stretch: map length **d**, 3D length **s**, height differenc
 second stretch on the totals. The measured line stays on screen with the values ticked in **CAD → Measuring at the
 cursor** at each stretch. `Enter` or a right click saves it as a polyline on your personal layer **MERANIE** (made on
 first use), with its values; a DXF export writes them as text next to it. `Esc` drops it.
+
+## Volume and area
+
+**Calculations → Volume** (`VOL`) and **Calculations → Area** (`AA`) measure over the scans shown; nothing is added
+to the drawing. Click the corners of an outline (for a volume: on the ground around the pile), then `Enter` or a
+right click; `Esc` cancels. The server computes on a grid of the points under the outline and the counted cells are
+coloured in the view.
+
+- **Volume**: the base is the plane through the clicked corners. It shows the volume above the base, below it and
+  the net (above − below), the highest point and the deepest one, and with a **density** (t/m³, e.g. 1.6) the
+  tonnes. A hole gives the material missing up to the base.
+- **Area**: plan area, perimeter and the surface area over the scanned ground.
+
+Cells without points are filled from their neighbours; the result says how much of the area that was.
+
+## Comments and tasks
+
+**Calculations → Comment** (`KOM`): click the point it is about and write (`Ctrl+Enter` saves, `Esc` cancels). Tick
+**Task** to make it a task, assign it to someone and tick it **Done** when it is. Pins show in the 3D view: blue a
+comment, orange an open task, green a done one. The **Comments** panel lists them (**All**, **Open tasks**, **My
+tasks**); click one to fly there. Everyone in the project sees changes at once; a worker sees, adds and is told of
+only those inside their own work areas, and a task can only go to someone who sees it.
 
 ## Layers
 
@@ -385,7 +412,8 @@ On the projects page, right-click a project → **Classify…**. Gives every poi
 (2 ground, 6 building, …), so other programs read them too.
 
 - **Ground**: streets, pavements, yards and floors under everything standing on them (walls, cars, trees, people); the
-  rest becomes *Unassigned*. Runs on the server, about 4 minutes per 100 million points. Big flat roofs seen from
+  rest becomes *Unassigned*. Runs on the server on every core (finding the ground in 188 million points took about
+  70 s on 14 cores; rebuilding the scan comes on top). Big flat roofs seen from
   above may count as ground.
 - **AI (street model)**: buildings, low / medium / high vegetation, poles, cars, fences, road markings, wires,
   bollards, bins and people, by a neural network on a computer with a graphics card (the *classification service*,
