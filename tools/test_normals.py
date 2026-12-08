@@ -157,5 +157,47 @@ class NormalsTest(unittest.TestCase):
         self.assertEqual(near[0], g[0:2, 0:2].sum())  # corner: four
 
 
+class LimitsTest(unittest.TestCase):
+    """A container's or service's limits (cgroups) count, not the whole host; the same cases as server/test/parallel.test.js."""
+    GB = 2 ** 30
+    MEMINFO = f"MemTotal: 67108864 kB\nMemAvailable: {60 * 1024 * 1024} kB\n"
+
+    def on(self, files):
+        read = files.get
+        return normals.cgroup_limits(read), normals.available_memory(read)
+
+    def test_no_limits(self):
+        self.assertEqual(self.on({"/proc/meminfo": self.MEMINFO}), ((math.inf, math.inf), 60 * self.GB))
+
+    def test_v2_the_tightest_level_of_the_cgroup_and_its_parents(self):
+        (cpus, _), avail = self.on({
+            "/proc/meminfo": self.MEMINFO,
+            "/proc/self/cgroup": "0::/system.slice/tracepoint.service\n",
+            "/sys/fs/cgroup/system.slice/tracepoint.service/memory.max": "max\n",
+            "/sys/fs/cgroup/system.slice/tracepoint.service/cpu.max": "400000 100000\n",
+            "/sys/fs/cgroup/system.slice/memory.max": f"{8 * self.GB}\n",
+            "/sys/fs/cgroup/system.slice/memory.current": f"{3 * self.GB}\n",
+            "/sys/fs/cgroup/system.slice/cpu.max": "max 100000\n",
+        })
+        self.assertEqual((cpus, avail), (4, 5 * self.GB))
+
+    def test_v1_memory_and_cpu_controllers(self):
+        (cpus, _), avail = self.on({
+            "/proc/meminfo": self.MEMINFO,
+            "/proc/self/cgroup": "12:memory:/docker/abc\n5:cpu,cpuacct:/docker/abc\n1:name=systemd:/docker/abc\n",
+            "/sys/fs/cgroup/memory/docker/abc/memory.limit_in_bytes": f"{6 * self.GB}\n",
+            "/sys/fs/cgroup/memory/docker/abc/memory.usage_in_bytes": f"{2 * self.GB}\n",
+            "/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712\n",
+            "/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpu.cfs_quota_us": "800000\n",
+            "/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpu.cfs_period_us": "100000\n",
+            "/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us": "-1\n",
+        })
+        self.assertEqual((cpus, avail), (8, 4 * self.GB))
+
+    def test_cores_within_the_limit_never_below_one(self):
+        files = {"/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "50000 100000\n"}
+        self.assertEqual(normals.cpu_cores(files.get), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

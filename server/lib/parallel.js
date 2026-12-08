@@ -9,15 +9,68 @@ import { readMetadata, readNodes } from './octree.js';
 
 const GRID_BYTES = 1 << 26; // as VoxelCounts
 
-/** This machine now: usable cores and the memory the kernel can hand out (MemAvailable; free memory elsewhere). */
-export function machine() {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
+const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
+const NO_LIMIT = 2 ** 60; // cgroup v1 writes "no limit" as a number near 2^63
+
+/** A cgroup folder and its parents up to `root` (limits apply at every level). */
+function cgroupLevels(root, rel) {
+  const parts = rel.split('/').filter(Boolean);
+  return parts.map((_, i) => `${root}/${parts.slice(0, parts.length - i).join('/')}`).concat(root);
+}
+
+/**
+ * The limits of the cgroups this process runs in (a container, an LXC guest, a systemd service with MemoryMax or
+ * CPUQuota): { cpus, memBytes } free under the tightest level, Infinity where there is none. cgroup v2 and v1.
+ */
+function cgroupLimits(read) {
+  let cpus = Infinity;
+  let memBytes = Infinity;
+  const num = (p) => { const t = read(p); return t === null ? null : Number(t.trim().split(/\s+/)[0]); };
+  for (const line of (read('/proc/self/cgroup') ?? '').split('\n')) {
+    const m = /^\d+:([^:]*):(.*)$/.exec(line);
+    if (!m) continue;
+    const [, controllers, rel] = m;
+    if (controllers === '') { // v2
+      for (const dir of cgroupLevels('/sys/fs/cgroup', rel)) {
+        const max = num(`${dir}/memory.max`); // NaN for "max"
+        const cur = num(`${dir}/memory.current`);
+        if (Number.isFinite(max)) memBytes = Math.min(memBytes, max - (cur ?? 0));
+        const cpu = read(`${dir}/cpu.max`)?.trim().split(/\s+/);
+        if (cpu && cpu[0] !== 'max') cpus = Math.min(cpus, Number(cpu[0]) / Number(cpu[1] || 100000));
+      }
+      continue;
+    }
+    const names = controllers.split(',');
+    if (names.includes('memory')) {
+      for (const dir of cgroupLevels('/sys/fs/cgroup/memory', rel)) {
+        const max = num(`${dir}/memory.limit_in_bytes`);
+        if (max !== null && max < NO_LIMIT) memBytes = Math.min(memBytes, max - (num(`${dir}/memory.usage_in_bytes`) ?? 0));
+      }
+    }
+    if (names.includes('cpu')) {
+      for (const dir of cgroupLevels(`/sys/fs/cgroup/${controllers}`, rel)) {
+        const quota = num(`${dir}/cpu.cfs_quota_us`);
+        if (quota !== null && quota > 0) cpus = Math.min(cpus, quota / (num(`${dir}/cpu.cfs_period_us`) || 100000));
+      }
+    }
+  }
+  return { cpus, memBytes };
+}
+
+/**
+ * This machine now: usable cores and the memory the kernel can hand out (MemAvailable; free memory elsewhere), both
+ * within the limits of a container or service (cgroups) when those are tighter than the host. `cores` and `read`
+ * stand in for the system in tests.
+ */
+export function machine({ cores = os.availableParallelism?.() ?? os.cpus().length, read = readText } = {}) {
   let availBytes = os.freemem();
-  try {
-    const m = /^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync('/proc/meminfo', 'utf8'));
-    if (m) availBytes = Number(m[1]) * 1024;
-  } catch { /* not Linux */ }
-  return { cores, availBytes };
+  const mem = /^MemAvailable:\s+(\d+) kB/m.exec(read('/proc/meminfo') ?? '');
+  if (mem) availBytes = Number(mem[1]) * 1024;
+  const limits = cgroupLimits(read);
+  return {
+    cores: Math.max(1, Math.min(cores, Math.floor(limits.cpus))),
+    availBytes: Math.max(0, Math.min(availBytes, limits.memBytes)),
+  };
 }
 
 /**
@@ -39,6 +92,8 @@ export const defaultWorkers = () => jobWorkers({ reserveCores: 2 });
  * noise?: { cell, min, grid } }. A point is written when it is inside the scan's extent, survives the deletions, lies
  * inside the area outline and has enough neighbours in the noise grid (a SharedArrayBuffer of VoxelCounts).
  * spec.count = { cell, grid }: count every point into the shared grid instead (no LAS).
+ * spec.lowest = { shape, keys }: each ground cell's lowest height into the shared keys instead (no LAS; ground.js).
+ * spec.ground = { shape, surface }: every point written, classified against the ground surface (ground.js).
  * touches(min, max): skip nodes that cannot hold a kept point (read here, before the split).
  * onProgress(fraction, bytesRead, bytesTotal) may throw to stop (the Stop button): the workers end and that error
  * is thrown here. Returns { files: LAS parts with points (out-1.las, out-2.las, …), kept, total, corrupt }.
@@ -96,6 +151,7 @@ export async function filterOctreeParallel({ dir, out, spec = {}, touches = null
     kept: results.reduce((s, r) => s + r.kept, 0),
     total: results.reduce((s, r) => s + r.total, 0),
     corrupt: results.reduce((s, r) => s + r.corrupt, 0),
+    ground: results.reduce((s, r) => s + (r.ground ?? 0), 0),
   };
 }
 

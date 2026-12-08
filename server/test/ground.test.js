@@ -7,6 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { CLASS } from '../lib/classes.js';
 import { classifyGroundToLas, GroundModel } from '../lib/ground.js';
 import { O, writePointsOctree } from './denoise.test.js';
+import { readLas } from './helpers.js';
 
 /** A 30 m x 30 m street rising 5 % in x (points 0.25 m apart), a 6 m x 6 m x 4 m building and a 2 m x 4 m x 1.5 m car. */
 function street() {
@@ -24,12 +25,15 @@ function street() {
   return { pts, kind };
 }
 
-/** Classes of the points of a LAS 1.2 file written by LasWriter, in order. */
-function lasClasses(file) {
-  const b = fs.readFileSync(file);
-  const start = b.readUInt32LE(96), len = b.readUInt16LE(105), n = b.readUInt32LE(107);
-  return Array.from({ length: n }, (_, i) => b[start + i * len + 15] & 31);
+const key = (xyz) => xyz.slice(0, 3).map((v, k) => Math.round((v - O[k]) * 1000)).join(',');
+/** The classes of the points of the LAS parts by position, sorted (the parts hold the points in any order; a wall
+ *  and a roof may share a position). */
+function classesByPoint(files) {
+  const m = new Map();
+  for (const f of files) for (const p of readLas(f).pts) { const k = key(p.xyz); m.set(k, [...(m.get(k) ?? []), p.cls & 31].sort()); }
+  return m;
 }
+const all = (m) => [...m.values()].flat();
 
 describe('ground model', () => {
   it('finds the sloping street as ground and the building and car as above it', () => {
@@ -55,22 +59,41 @@ describe('ground model', () => {
 
 describe('ground classification of a scan', () => {
   let dir;
-  before(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ground-')); writePointsOctree(dir, street().pts); });
+  before(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ground-')); writePointsOctree(dir, street().pts, 4); });
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  it('writes every point with ground (2) or unassigned (1), and reports progress', async () => {
-    const out = path.join(dir, 'classified.las');
+  it('writes every point with ground (2) or unassigned (1), in LAS parts, and reports progress', async () => {
     const seen = [];
-    const r = await classifyGroundToLas({ dir, out, onProgress: (f) => seen.push(f) });
-    const { kind } = street();
+    const r = await classifyGroundToLas({ dir, out: path.join(dir, 'classified.las'), workers: 3, onProgress: (f) => seen.push(f) });
+    const { pts, kind } = street();
     assert.equal(r.total, kind.length);
     assert.equal(r.kept, kind.length);
-    const cls = lasClasses(out);
-    assert.equal(cls.length, kind.length);
-    assert.ok(cls.every((c) => c === CLASS.ground || c === CLASS.unassigned));
-    const right = cls.filter((c, i) => (kind[i] === 'ground') === (c === CLASS.ground)).length;
-    assert.ok(right / cls.length > 0.98, `${right}/${cls.length}`);
-    assert.equal(r.ground, cls.filter((c) => c === CLASS.ground).length);
+    assert.ok(r.files.length >= 2, `used ${r.files.length} part(s)`);
+    const cls = classesByPoint(r.files);
+    assert.equal(all(cls).length, kind.length);
+    assert.ok(all(cls).every((c) => c === CLASS.ground || c === CLASS.unassigned));
+    const right = pts.filter((p, i) => (kind[i] === 'ground') === cls.get(key(p)).includes(CLASS.ground)).length;
+    assert.ok(right / pts.length > 0.98, `${right}/${pts.length}`);
+    assert.equal(r.ground, all(cls).filter((c) => c === CLASS.ground).length);
     assert.ok(seen.length && seen.every((f) => f >= 0 && f <= 1));
+    assert.ok(seen.every((v, i) => i === 0 || v >= seen[i - 1]), 'progress never goes back');
+  });
+
+  it('on several cores, every point gets the same class as on one', async () => {
+    const one = await classifyGroundToLas({ dir, out: path.join(dir, 'one.las'), workers: 1 });
+    const many = await classifyGroundToLas({ dir, out: path.join(dir, 'many.las'), workers: 4 });
+    assert.equal(many.ground, one.ground);
+    assert.deepEqual(classesByPoint(many.files), classesByPoint(one.files));
+  });
+
+  it('keeps classes above ground (a building class stays a building)', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ground-keep-'));
+    try {
+      const pts = street().pts.map(([x, y, z], i) => [x, y, z, i % 10 === 0 ? CLASS.building : 0]);
+      writePointsOctree(d, pts, 2);
+      const r = await classifyGroundToLas({ dir: d, out: path.join(d, 'c.las'), workers: 2 });
+      const cls = classesByPoint(r.files);
+      assert.equal(all(cls).filter((c) => c === CLASS.building).length, pts.filter((_, i) => i % 10 === 0).length);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
 });

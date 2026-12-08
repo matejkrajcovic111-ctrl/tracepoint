@@ -1,10 +1,10 @@
 // Automatic ground classification: the lowest point in every grid cell, a progressive morphological filter (an
 // opening with growing windows; a cell that sticks out of the opened surface by more than the slope allows is not
 // ground: walls, cars, people, low vegetation), the ground surface filled in under what was not ground, and every
-// point within a small height of that surface is ground. CPU only; two passes over the octree.
-import { CLASS } from './classes.js';
-import { LasWriter } from './las.js';
-import { forEachNode, pointLayout, readMetadata } from './octree.js';
+// point within a small height of that surface is ground. CPU only; two passes over the octree, each on every core
+// (parallel.js: the lowest points into one shared grid, then each worker writes its own LAS part).
+import { defaultWorkers, filterOctreeParallel } from './parallel.js';
+import { readMetadata } from './octree.js';
 
 export const GROUND = Object.freeze({
   cell: 0.5, // m
@@ -60,9 +60,27 @@ function fillHoles(z, nx, ny) {
   }
 }
 
+// A float32 height as an int32 that sorts the same way, so workers can keep a cell's lowest by compare-and-swap. The
+// empty cell's key (EMPTY_KEY) reads back as NaN.
+const F32 = new Float32Array(1), I32 = new Int32Array(F32.buffer);
+export const EMPTY_KEY = 0x7fffffff;
+export function heightKey(h) {
+  F32[0] = h;
+  const b = I32[0];
+  return b ^ ((b >> 31) & 0x7fffffff);
+}
+function keyHeight(k) {
+  I32[0] = k ^ ((k >> 31) & 0x7fffffff);
+  return F32[0];
+}
+
 export class GroundModel {
-  /** min, max: [x, y] of the scan (real coordinates); the cell grows when the area would need too many cells. */
-  constructor(min, max, p = GROUND) {
+  /**
+   * min, max: [x, y] of the scan (real coordinates); the cell grows when the area would need too many cells. z0: the
+   * height the cells' heights are relative to (the scan's lowest; else the first point added).
+   */
+  constructor(min, max, p = GROUND, z0 = undefined) {
+    this.z0 = z0;
     this.p = p;
     const w = max[0] - min[0], h = max[1] - min[1];
     this.cell = Math.max(p.cell, Math.sqrt((w * h) / p.maxCells));
@@ -79,7 +97,22 @@ export class GroundModel {
     return cy * this.nx + cx;
   }
 
-  /** Heights relative to the first point: float32 keeps millimetres there, not on national-grid values. */
+  /** The grid without its heights, to rebuild the model in a worker (restore). */
+  shape() {
+    return { p: this.p, cell: this.cell, nx: this.nx, ny: this.ny, x0: this.x0, y0: this.y0, z0: this.z0 };
+  }
+
+  /** A model from shape() and, when built, its surface. */
+  static restore(shape, surface = null) {
+    return Object.assign(Object.create(GroundModel.prototype), shape, { low: null, surface });
+  }
+
+  /** The lowest heights from workers' keys (heightKey per cell, EMPTY_KEY where no point fell). */
+  setLowFromKeys(keys) {
+    for (let i = 0; i < keys.length; i++) this.low[i] = keyHeight(keys[i]);
+  }
+
+  /** Heights relative to z0: float32 keeps millimetres there, not on national-grid values. */
   addMin(x, y, z) {
     if (this.z0 === undefined) this.z0 = z;
     const i = this.cellOf(x, y), v = this.low[i], h = z - this.z0;
@@ -128,42 +161,30 @@ export class GroundModel {
   }
 }
 
-/**
- * Write the scan to a LAS file with the ground (2) found; points never classified, unassigned or ground before become
- * ground or unassigned (1), other classes stay. { kept, total, ground, corrupt } like the cleaning.
- */
-export async function classifyGroundToLas({ dir, out, onProgress = () => {} }) {
+/** The scan's ground model, its lowest points found on `workers` cores; onProgress(0-1). */
+export async function groundModelOf(dir, { workers = defaultWorkers(), onProgress = () => {} } = {}) {
   const meta = await readMetadata(dir);
-  const { attributes, bytesPerPoint } = pointLayout(meta);
-  const pos = attributes.position.offset;
-  const [sx, sy, sz] = meta.scale, [ox, oy, oz] = meta.offset;
   const range = meta.attributes.find((a) => a.name === 'position');
   // The real extent of the points; older octrees only have the (cubic, larger) bounding box.
-  const g = new GroundModel(range?.min ?? meta.boundingBox.min, range?.max ?? meta.boundingBox.max);
-  await forEachNode(dir, meta, async (buf, n) => {
-    for (let i = 0, p = pos; i < n; i++, p += bytesPerPoint) {
-      g.addMin(buf.readInt32LE(p) * sx + ox, buf.readInt32LE(p + 4) * sy + oy, buf.readInt32LE(p + 8) * sz + oz);
-    }
-  }, (f) => onProgress(f * 0.45));
+  const min = range?.min ?? meta.boundingBox.min, max = range?.max ?? meta.boundingBox.max;
+  const g = new GroundModel(min, max, GROUND, min[2]);
+  const keys = new SharedArrayBuffer(g.nx * g.ny * 4);
+  new Int32Array(keys).fill(EMPTY_KEY);
+  await filterOctreeParallel({ dir, out: `${dir}/lowest.las`, workers, onProgress, spec: { lowest: { shape: g.shape(), keys } } });
+  g.setLowFromKeys(new Int32Array(keys));
+  return g;
+}
+
+/**
+ * Write the scan to LAS parts with the ground (2) found; points never classified, unassigned or ground before become
+ * ground or unassigned (1), other classes stay. { files, kept, total, ground, corrupt } like the cleaning.
+ */
+export async function classifyGroundToLas({ dir, out, workers = defaultWorkers(), onProgress = () => {} }) {
+  const g = await groundModelOf(dir, { workers, onProgress: (f) => onProgress(f * 0.45) });
   g.build();
   onProgress(0.5);
-  const writer = await LasWriter.create(out, meta);
-  let total = 0, ground = 0;
-  try {
-    await forEachNode(dir, meta, async (buf, n) => {
-      total += n;
-      await writer.write(buf, n, () => true, (i, current) => {
-        if (current > CLASS.ground) return current;
-        const p = i * bytesPerPoint + pos;
-        if (g.isGround(buf.readInt32LE(p) * sx + ox, buf.readInt32LE(p + 4) * sy + oy, buf.readInt32LE(p + 8) * sz + oz)) {
-          ground++;
-          return CLASS.ground;
-        }
-        return CLASS.unassigned;
-      });
-    }, (f) => onProgress(0.5 + f * 0.5));
-  } finally {
-    await writer.close();
-  }
-  return { kept: writer.count, total, ground, corrupt: 0 };
+  const surface = new SharedArrayBuffer(g.surface.byteLength);
+  new Float32Array(surface).set(g.surface);
+  const r = await filterOctreeParallel({ dir, out, workers, onProgress: (f) => onProgress(0.5 + f * 0.5), spec: { ground: { shape: g.shape(), surface } } });
+  return { ...r, corrupt: 0 };
 }

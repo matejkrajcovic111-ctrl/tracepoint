@@ -1,27 +1,17 @@
 // A scan's ground surface for the viewer (Display → Height → from ground): the ground finder's surface on its grid,
 // made small enough for a texture, saved beside the scan as ground.bin and rebuilt when the scan's octree changes.
-// One build at a time in the background (one pass over the octree, like the first half of ground classification).
+// One build at a time in the background (one pass over the octree on every core, the first half of ground
+// classification).
 import fs from 'node:fs';
 import path from 'node:path';
-import { GroundModel } from './ground.js';
-import { forEachNode, pointLayout, readMetadata } from './octree.js';
+import { groundModelOf } from './ground.js';
 
 export const GRID_FILE = 'ground.bin';
 export const MAX_SIDE = 1024; // cells per side: a texture any graphics card takes, about 4 MB
 
 /** { x0, y0, z0, cell, nx, ny, heights } — heights (Float32Array, row by row from y0) relative to z0. */
-export async function computeGroundGrid(dir, maxSide = MAX_SIDE) {
-  const meta = await readMetadata(dir);
-  const { attributes, bytesPerPoint } = pointLayout(meta);
-  const pos = attributes.position.offset;
-  const [sx, sy, sz] = meta.scale, [ox, oy, oz] = meta.offset;
-  const range = meta.attributes.find((a) => a.name === 'position');
-  const g = new GroundModel(range?.min ?? meta.boundingBox.min, range?.max ?? meta.boundingBox.max);
-  await forEachNode(dir, meta, async (buf, n) => {
-    for (let i = 0, p = pos; i < n; i++, p += bytesPerPoint) {
-      g.addMin(buf.readInt32LE(p) * sx + ox, buf.readInt32LE(p + 4) * sy + oy, buf.readInt32LE(p + 8) * sz + oz);
-    }
-  });
+export async function computeGroundGrid(dir, maxSide = MAX_SIDE, { workers } = {}) {
+  const g = await groundModelOf(dir, workers ? { workers } : {});
   g.build();
   const grid = { x0: g.x0, y0: g.y0, z0: g.z0 ?? 0, cell: g.cell, nx: g.nx, ny: g.ny, heights: g.surface };
   return shrink(grid, maxSide);

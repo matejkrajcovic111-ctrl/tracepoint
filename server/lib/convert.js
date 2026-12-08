@@ -430,9 +430,10 @@ export function createConverter({ cfg, db, onEvent = () => {}, run = runPotreeCo
         // Undoing an earlier noise cleaning would throw the classes away too, so it is no longer offered.
         db.prepare(`UPDATE scans SET classify_method = ?, classified_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
           denoise_trash_id = NULL WHERE id = ?`).run(classify, scanId);
-        const bytes = (await fsp.stat(las)).size;
-        db.prepare('UPDATE scans SET source_files = ?, source_bytes = ? WHERE id = ?')
-          .run(JSON.stringify([{ name: 'classified.las', bytes, path: las }]), bytes, scanId);
+        // The ground finder writes LAS parts (one per core); the AI classification one file.
+        const parts = await Promise.all((r.files ?? [las]).map(async (f) => ({ name: path.basename(f), bytes: (await fsp.stat(f)).size, path: f })));
+        const bytes = parts.reduce((s, f) => s + f.bytes, 0);
+        db.prepare('UPDATE scans SET source_files = ?, source_bytes = ? WHERE id = ?').run(JSON.stringify(parts), bytes, scanId);
       } else {
         // Noise, Apply (pending deletions) or a box / polygon cleaning: on several cores, LAS parts (parallel.js).
         const r = noise ? await denoiseToLas({ dir, out: las, level: noise, onProgress })

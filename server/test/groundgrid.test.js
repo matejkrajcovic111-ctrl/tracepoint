@@ -12,14 +12,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-groundgrid-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 /** A 20 m x 10 m street rising 5 % in x, with a 4 m x 4 m x 3 m box on it. */
-function streetOctree(dir) {
+function streetOctree(dir, parts = 3) {
   fs.mkdirSync(dir, { recursive: true });
   const pts = [];
   for (let x = 0; x <= 20; x += 0.25) for (let y = 0; y <= 10; y += 0.25) {
     if (!(x >= 8 && x <= 12 && y >= 3 && y <= 7)) pts.push([O[0] + x, O[1] + y, O[2] + 0.05 * x]);
   }
   for (let x = 8; x <= 12; x += 0.25) for (let y = 3; y <= 7; y += 0.25) pts.push([O[0] + x, O[1] + y, O[2] + 0.05 * x + 3]);
-  writePointsOctree(dir, pts);
+  writePointsOctree(dir, pts, parts);
 }
 
 const at = (g, x, y) => {
@@ -40,6 +40,12 @@ describe('computeGroundGrid', () => {
       assert.ok(Math.abs(at(g, O[0] + x, O[1] + y) - want) < 0.15, `ground at ${x},${y}: ${at(g, O[0] + x, O[1] + y)} vs ${want}`);
     }
     assert.ok(g.heights.every(Number.isFinite), 'no holes');
+  });
+
+  it('the same grid on several cores as on one', async () => {
+    const one = await computeGroundGrid(dir, undefined, { workers: 1 });
+    const many = await computeGroundGrid(dir, undefined, { workers: 3 });
+    assert.deepEqual(many, one);
   });
 
   it('keeps the grid small enough for a texture: coarser cells instead', async () => {

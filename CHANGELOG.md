@@ -5,6 +5,15 @@ by hand when updating, and its notes say which.
 
 ## Unreleased
 
+### Speed: every core of whatever server it runs on
+
+- **Ground classification** and the ground surface for Display → Height → from ground run on every core (as much
+  as memory allows): on a 188-million-point scan on 14 cores, about 70 s instead of about 7 minutes. The classified
+  scan goes to the converter as several LAS parts, like a cleaning.
+- Heavy jobs (cleaning, noise removal, ground classification, normals) now also respect the limits of a container
+  or service (Docker, Podman, LXC, systemd MemoryMax / CPUQuota; cgroup v1 and v2), not only the whole machine's,
+  so they no longer start more workers than the limit allows and get stopped for lack of memory.
+
 ### Installer
 
 - Runs on far more Linux servers: any 64-bit Intel/AMD system with systemd and glibc 2.28 or newer (Debian,

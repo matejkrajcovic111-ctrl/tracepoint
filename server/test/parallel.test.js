@@ -113,3 +113,66 @@ describe('workers for a heavy job, from the machine', () => {
   });
 });
 
+describe('machine(): a container or service limit counts, not the whole host (cgroups)', () => {
+  const GB = 2 ** 30;
+  const MEMINFO = `MemTotal: 67108864 kB\nMemAvailable: ${60 * 1024 * 1024} kB\n`; // 64 GB host, 60 GB free
+  /** machine() on a 32-core host whose files are `files` (path → text); others do not exist. */
+  const on = (files) => machine({ cores: 32, read: (p) => (p in files ? files[p] : null) });
+
+  it('no limits: the host', () => {
+    assert.deepEqual(on({ '/proc/meminfo': MEMINFO }), { cores: 32, availBytes: 60 * GB });
+  });
+
+  it('cgroup v2 (Docker, Podman, LXC, systemd limits): the tightest level of the process’s cgroup and its parents', () => {
+    const m = on({
+      '/proc/meminfo': MEMINFO,
+      '/proc/self/cgroup': '0::/system.slice/tracepoint.service\n',
+      '/sys/fs/cgroup/system.slice/tracepoint.service/memory.max': 'max\n',
+      '/sys/fs/cgroup/system.slice/tracepoint.service/cpu.max': '400000 100000\n', // 4 cores
+      '/sys/fs/cgroup/system.slice/memory.max': `${8 * GB}\n`,
+      '/sys/fs/cgroup/system.slice/memory.current': `${3 * GB}\n`,
+      '/sys/fs/cgroup/system.slice/cpu.max': 'max 100000\n',
+    });
+    assert.deepEqual(m, { cores: 4, availBytes: 5 * GB });
+  });
+
+  it('cgroup v2 inside a container: its own root', () => {
+    const m = on({
+      '/proc/meminfo': MEMINFO,
+      '/proc/self/cgroup': '0::/\n',
+      '/sys/fs/cgroup/memory.max': `${4 * GB}\n`,
+      '/sys/fs/cgroup/memory.current': `${1 * GB}\n`,
+      '/sys/fs/cgroup/cpu.max': '250000 100000\n', // 2.5 cores: 2 whole ones
+    });
+    assert.deepEqual(m, { cores: 2, availBytes: 3 * GB });
+  });
+
+  it('cgroup v1 (Ubuntu 20.04, Rocky 8): memory and cpu controllers; "no limit" is a huge number or -1', () => {
+    const m = on({
+      '/proc/meminfo': MEMINFO,
+      '/proc/self/cgroup': '12:memory:/docker/abc\n5:cpu,cpuacct:/docker/abc\n1:name=systemd:/docker/abc\n',
+      '/sys/fs/cgroup/memory/docker/abc/memory.limit_in_bytes': `${6 * GB}\n`,
+      '/sys/fs/cgroup/memory/docker/abc/memory.usage_in_bytes': `${2 * GB}\n`,
+      '/sys/fs/cgroup/memory/memory.limit_in_bytes': '9223372036854771712\n',
+      '/sys/fs/cgroup/memory/memory.usage_in_bytes': `${40 * GB}\n`,
+      '/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpu.cfs_quota_us': '800000\n',
+      '/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpu.cfs_period_us': '100000\n',
+      '/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us': '-1\n',
+    });
+    assert.deepEqual(m, { cores: 8, availBytes: 4 * GB });
+  });
+
+  it('a limit above the host changes nothing; a full cgroup still allows one core and no memory', () => {
+    assert.deepEqual(on({
+      '/proc/meminfo': MEMINFO, '/proc/self/cgroup': '0::/\n',
+      '/sys/fs/cgroup/memory.max': `${200 * GB}\n`, '/sys/fs/cgroup/memory.current': `${1 * GB}\n`,
+      '/sys/fs/cgroup/cpu.max': '6400000 100000\n',
+    }), { cores: 32, availBytes: 60 * GB });
+    assert.deepEqual(on({
+      '/proc/meminfo': MEMINFO, '/proc/self/cgroup': '0::/\n',
+      '/sys/fs/cgroup/memory.max': `${2 * GB}\n`, '/sys/fs/cgroup/memory.current': `${3 * GB}\n`,
+      '/sys/fs/cgroup/cpu.max': '50000 100000\n',
+    }), { cores: 1, availBytes: 0 });
+  });
+});
+

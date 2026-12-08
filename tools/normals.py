@@ -49,31 +49,80 @@ SHRINK = 0.7
 SHRINK_STEPS = 10
 
 
-def cpu_cores():
-    """The cores this process may run on (its CPU affinity / container share where the system tells)."""
+def _read(path):
     try:
-        return len(os.sched_getaffinity(0))
-    except AttributeError:
-        return os.cpu_count() or 1
-
-
-def available_memory():
-    """Bytes of memory free for new work: MemAvailable, less a container's (cgroup v2) limit when that is lower.
-    None when the system does not tell (not Linux)."""
-    try:
-        with open("/proc/meminfo") as f:
-            avail = next(int(l.split()[1]) * 1024 for l in f if l.startswith("MemAvailable:"))
-    except (OSError, StopIteration, ValueError):
+        with open(path) as f:
+            return f.read()
+    except OSError:
         return None
+
+
+def _levels(root, rel):
+    """A cgroup folder and its parents up to root (limits apply at every level)."""
+    parts = [p for p in rel.split("/") if p]
+    return [root + "/" + "/".join(parts[:i]) for i in range(len(parts), 0, -1)] + [root]
+
+
+def cgroup_limits(read=_read):
+    """(cpus, memory bytes free) under the tightest cgroup this process runs in (a container, an LXC guest, a systemd
+    service with MemoryMax or CPUQuota); math.inf where there is no limit. cgroup v2 and v1, as server/lib/parallel.js."""
+    cpus = mem = math.inf
+
+    def num(p):
+        t = read(p)
+        try:
+            return None if t is None else float(t.split()[0])
+        except (ValueError, IndexError):
+            return math.nan  # "max"
+
+    for line in (read("/proc/self/cgroup") or "").splitlines():
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        _, controllers, rel = parts
+        if controllers == "":  # v2
+            for d in _levels("/sys/fs/cgroup", rel):
+                mx = num(d + "/memory.max")
+                if mx is not None and math.isfinite(mx):
+                    mem = min(mem, mx - (num(d + "/memory.current") or 0))
+                cpu = (read(d + "/cpu.max") or "").split()
+                if cpu and cpu[0] != "max":
+                    cpus = min(cpus, float(cpu[0]) / float(cpu[1] if len(cpu) > 1 else 100000))
+            continue
+        names = controllers.split(",")
+        if "memory" in names:
+            for d in _levels("/sys/fs/cgroup/memory", rel):
+                mx = num(d + "/memory.limit_in_bytes")
+                if mx is not None and mx < 2 ** 60:
+                    mem = min(mem, mx - (num(d + "/memory.usage_in_bytes") or 0))
+        if "cpu" in names:
+            for d in _levels("/sys/fs/cgroup/" + controllers, rel):
+                quota = num(d + "/cpu.cfs_quota_us")
+                if quota is not None and quota > 0:
+                    cpus = min(cpus, quota / (num(d + "/cpu.cfs_period_us") or 100000))
+    return cpus, mem
+
+
+def cpu_cores(read=_read):
+    """The cores this process may run on: its CPU affinity, within a container's or service's CPU limit."""
     try:
-        with open("/sys/fs/cgroup/memory.max") as f:
-            limit = f.read().strip()
-        if limit != "max":
-            with open("/sys/fs/cgroup/memory.current") as f:
-                avail = min(avail, int(limit) - int(f.read().strip()))
-    except (OSError, ValueError):
-        pass
-    return avail
+        cores = len(os.sched_getaffinity(0))
+    except AttributeError:
+        cores = os.cpu_count() or 1
+    cpus, _ = cgroup_limits(read)
+    return max(1, min(cores, int(cpus) if math.isfinite(cpus) else cores))
+
+
+def available_memory(read=_read):
+    """Bytes of memory free for new work: MemAvailable, less when a container's or service's limit (cgroup) is
+    tighter. None when the system does not tell (not Linux)."""
+    try:
+        avail = next(int(l.split()[1]) * 1024 for l in (read("/proc/meminfo") or "").splitlines()
+                     if l.startswith("MemAvailable:"))
+    except (StopIteration, ValueError, IndexError):
+        return None
+    _, mem = cgroup_limits(read)
+    return int(max(0, min(avail, mem)))
 
 
 def memory_budget(mem_available):

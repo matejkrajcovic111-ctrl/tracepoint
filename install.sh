@@ -45,7 +45,7 @@ NODE_SHA256=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
 # PotreeConverter 2.1.2 built for every x86_64 Linux with glibc 2.28 or newer (tools/potreeconverter/build.sh).
 PC_BUILD=2.1.2-tp1
 PC_URL=${TP_CONVERTER_URL:-https://github.com/matejkrajcovic111-ctrl/tracepoint/releases/download/potreeconverter-$PC_BUILD/potreeconverter-$PC_BUILD-linux-x64.tar.xz}
-PC_SHA256=2802daacd6a6fb51a4d691012020dc4fd9536cd4df895dd79a52e4e143db242c
+PC_SHA256=eb0315eed6b3622d99873492259ac68d04f010a7dbba47df27f17abf10c20283
 # uv installs a Python of its own (the same on every system, whatever the system's Python is) and the packages.
 UV_VERSION=0.13.8
 UV_SHA256=61fb26dabc4f0cf1d050fc6c67d40e43e4fae2994af21ebc1e050b233bf2b5ed
