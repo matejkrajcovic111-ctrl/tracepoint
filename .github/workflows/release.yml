@@ -1,0 +1,39 @@
+# A GitHub release for every version tag (vX.Y.Z), its notes the version's section of CHANGELOG.md
+# (tools/release-notes.sh). Runs when a tag or main is pushed and makes the releases still missing, so an older tag
+# without one gets it too. The newest version is marked as the latest release.
+name: release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: A release for every version tag that has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V)
+          newest=$(printf '%s\n' "$tags" | tail -1)
+          for t in $tags; do
+            if gh release view "$t" >/dev/null 2>&1; then continue; fi
+            if ! git show "$t:CHANGELOG.md" > "$RUNNER_TEMP/changelog.md" 2>/dev/null; then
+              echo "::warning::$t has no CHANGELOG.md; no release made"; continue
+            fi
+            if ! bash tools/release-notes.sh "$t" "$RUNNER_TEMP/changelog.md" > "$RUNNER_TEMP/notes.md"; then
+              echo "::warning::CHANGELOG.md at $t has no section for it; no release made"; continue
+            fi
+            latest=false
+            if [ "$t" = "$newest" ]; then latest=true; fi
+            gh release create "$t" --verify-tag --title "tracepoint ${t#v}" --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest"
+            echo "release $t made"
+          done
