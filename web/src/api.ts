@@ -67,6 +67,8 @@ export interface Scan {
   id: number; projectId: number; name: string; kind: ScanKind; status: ScanStatus; error: string | null;
   sourceBytes: number; pointCount: number | null; min: number[] | null; max: number[] | null;
   addedAt: string; convertedAt: string | null; url: string | null; log?: string[];
+  /** When the ground was classified (null: never). */
+  classifiedAt?: string | null;
   sourceFiles?: { name: string; bytes: number }[];
   /** Shown densified (denser display), chosen by a master. */
   densify?: boolean;
@@ -295,9 +297,9 @@ export const api = {
   deleteComment: (id: number) => request<void>('DELETE', `/api/comments/${id}`),
   /** Who a task can be assigned to: the project's members and the masters. */
   people: (projectId: number) => request<{ id: number; displayName: string }[]>('GET', `/api/projects/${projectId}/people`),
-  /** Contour lines over the scans shown (to add to the drawing). */
-  contours: (projectId: number, b: { outline: [number, number, number][]; scanIds: number[]; classes: number[] | null; interval: number }) =>
-    request<{ lines: { v: V3[]; closed: boolean }[]; points: number; noGround?: boolean }>('POST', `/api/projects/${projectId}/contours`, b),
+  /** Contours over the ground of whole scans, saved into the drawing by the server (replacing earlier ones). */
+  contours: (projectId: number, b: { scanIds: number[]; interval: number; every: number; layers: { basic: number; index: number } }) =>
+    request<{ created: number; removed: number; noGround?: boolean }>('POST', `/api/projects/${projectId}/contours`, b),
   pointExports: (projectId: number) => request<PointExportJob[]>('GET', `/api/projects/${projectId}/points-exports`),
   startPointExport: (projectId: number, b: {
     format: 'las' | 'laz'; source: 'scans' | 'area' | 'box'; scanIds?: number[]; areaId?: number;

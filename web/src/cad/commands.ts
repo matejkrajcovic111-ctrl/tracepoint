@@ -42,7 +42,7 @@ export interface Change {
 }
 /** measure: a measured path (DI) to save as a measurement polyline on the layer MERANIE. quantity: an outline to
  *  calculate a volume or an area over (temporary, nothing saved). */
-export interface Step { change?: Change; say?: string; end?: boolean; measure?: V3[]; quantity?: { kind: 'volume' | 'planarea' | 'contour'; v: V3[]; interval?: number }; comment?: V3 }
+export interface Step { change?: Change; say?: string; end?: boolean; measure?: V3[]; quantity?: { kind: 'volume' | 'planarea'; v: V3[]; }; comment?: V3 }
 export interface CommandCtx {
   get(id: number): Entity | undefined;
   /** Visible objects: cutting edges and boundaries. */
@@ -491,28 +491,15 @@ class Distance extends Command {
 class Outline extends Command {
   phase: Phase = 'point';
   private pts: V3[] = [];
-  static interval = 0.5;
-  prompt() {
-    if (this.phase === 'text') return t('cmd.contourInterval').replace('{v}', String(Outline.interval));
-    return t(this.pts.length ? 'cmd.outlineNext' : 'cmd.outlineFirst');
-  }
+  prompt() { return t(this.pts.length ? 'cmd.outlineNext' : 'cmd.outlineFirst'); }
   private done(): Step {
-    const kind = this.name as 'volume' | 'planarea' | 'contour';
-    return { quantity: { kind, v: [...this.pts], ...(kind === 'contour' ? { interval: Outline.interval } : {}) }, end: true };
-  }
-  text(s: string): Step | null {
-    if (this.phase !== 'text') return null;
-    const v = num(s);
-    if (v == null || v < 0.01 || v > 100) return { say: t('cmd.badValue') };
-    Outline.interval = v;
-    return this.done();
+    return { quantity: { kind: this.name as 'volume' | 'planarea', v: [...this.pts] }, end: true };
   }
   point(p: V3): Step { this.pts.push(p); return {}; }
   preview(cursor: V3 | null): [V3, V3][] { this.cursor = cursor; return outlineSegments(this.pts, cursor); }
   from() { return this.pts[this.pts.length - 1] ?? null; }
   enter(): Step {
     if (this.pts.length < 3) return { say: t('cmd.outlineMin') };
-    if (this.name === 'contour' && this.phase !== 'text') { this.phase = 'text'; return {}; }
     return this.done();
   }
 }
@@ -536,7 +523,7 @@ export function makeCommand(name: CommandName, ctx: CommandCtx): Command {
     case 'addvertex': case 'delvertex': return new Vertex(name, ctx);
     case 'matchprop': return new MatchProp(name, ctx);
     case 'dist': return new Distance(name, ctx);
-    case 'volume': case 'planarea': case 'contour': return new Outline(name, ctx);
+    case 'volume': case 'planarea': return new Outline(name, ctx);
     case 'comment': return new PinComment(name, ctx);
     default: return new OnSelection(name, ctx);
   }

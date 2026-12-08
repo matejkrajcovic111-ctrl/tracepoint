@@ -36,7 +36,7 @@ import { moveToolbar, normalizeToolbars, toggleToolbar } from './toolbarstate';
 import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey, toolbarPrefKey } from './docklayout';
 import { classicUi, setClassicUi } from './uimode';
 import { Quantity } from './quantity';
-import { addContours } from './contours';
+import { openContours } from './contours';
 import { Comments } from './comments';
 import { startTour } from './tour';
 import { clearPref, getPref, setPref } from './prefs';
@@ -683,11 +683,12 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
       } : {}),
       onSelection: (ids) => propsPanel.show(ids),
       onComment: (p) => void comments?.write(p),
-      onQuantity: (kind, v, interval) => {
-        if (kind !== 'contour') { void quantity?.run(kind, v); return; }
-        const say = (m: string) => controller?.say(m);
-        addContours({ view: view!, model: cad, projectId: project.id, outline: v, interval: interval ?? 0.5, say })
-          .catch((e) => { say((e as Error).message); toast((e as Error).message, 'error'); });
+      onQuantity: (kind, v) => void quantity?.run(kind, v),
+      dialogs: {
+        contour: () => {
+          if (!isMaster) { controller?.say(t('contour.masterOnly')); return; }
+          void openContours({ model: cad, projectId: project.id, say: (m) => controller?.say(m) });
+        },
       },
       onToolChange: (name) => {
         if (name) { lasso?.stop(); editor?.stop(); } // a drawing tool takes the clicks: no area lasso or editing

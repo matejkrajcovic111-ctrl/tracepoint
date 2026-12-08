@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONTOUR_LAYERS, contourLayerChoice, isIndex } from '../src/cad/contourlayers.ts';
+import { CONTOUR_LAYERS, contourLayerChoice } from '../src/cad/contourlayers.ts';
 import type { Layer } from '../src/api.ts';
 
 const layer = (id: number, name: string, ownerId: number | null = null) => ({ id, name, ownerId }) as Layer;
@@ -14,12 +14,3 @@ describe('contour layers', () => {
   });
 });
 
-describe('index contours', () => {
-  it('every 5th interval by height (so they line up between runs), robust to float rounding', () => {
-    assert.equal(isIndex(250, 0.5), true);
-    assert.equal(isIndex(252.5, 0.5), true);
-    assert.equal(isIndex(250.5, 0.5), false);
-    assert.equal(isIndex(0.1 * 3 * 7, 0.1), false);
-    assert.equal(isIndex(1.5, 0.1 * 3), true);
-  });
-});

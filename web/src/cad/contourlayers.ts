@@ -17,8 +17,3 @@ export function contourLayerChoice(layers: readonly Layer[]): { basic: Choice; i
   return { basic: pick('basic'), index: pick('index') };
 }
 
-/** Is a contour at height z an index line (a multiple of 5 intervals)? */
-export function isIndex(z: number, interval: number): boolean {
-  const k = z / (5 * interval);
-  return Math.abs(k - Math.round(k)) < 1e-6;
-}

@@ -727,3 +727,14 @@ svg .ic-solid { fill: currentColor; }
 .comment-body { display: flex; flex-direction: column; min-width: 0; }
 .comment-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-host { height: 100%; }
+
+/* Contours window (contours.ts). */
+.ct .field { margin-bottom: 12px; }
+.ct-scans { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ct-scans .check { display: flex; align-items: center; gap: 6px; }
+.ct-all { padding-bottom: 4px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.ct-tag { margin-left: auto; font-size: 11px; color: var(--text-dim); }
+.ct-tag.ok { color: #2fbf63; }
+.ct-num { width: 70px; }
+.ct-presets { display: inline-flex; gap: 4px; margin-left: 8px; flex-wrap: wrap; }
+.ct-existing { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
