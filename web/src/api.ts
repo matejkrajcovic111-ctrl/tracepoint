@@ -288,6 +288,9 @@ export const api = {
   /** Volume / Area over the scans shown (temporary, nothing stored). */
   quantity: (projectId: number, b: { outline: [number, number, number][]; scanIds: number[]; classes: number[] | null }) =>
     request<QuantityResult>('POST', `/api/projects/${projectId}/quantity`, b),
+  /** Contour lines over the scans shown (to add to the drawing). */
+  contours: (projectId: number, b: { outline: [number, number, number][]; scanIds: number[]; classes: number[] | null; interval: number }) =>
+    request<{ lines: { v: V3[]; closed: boolean }[]; points: number }>('POST', `/api/projects/${projectId}/contours`, b),
   pointExports: (projectId: number) => request<PointExportJob[]>('GET', `/api/projects/${projectId}/points-exports`),
   startPointExport: (projectId: number, b: {
     format: 'las' | 'laz'; source: 'scans' | 'area' | 'box'; scanIds?: number[]; areaId?: number;

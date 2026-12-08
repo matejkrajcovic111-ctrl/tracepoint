@@ -39,3 +39,24 @@ describe('volume and area API', () => {
     assert.equal((await ask(t.master, { outline: around, scanIds: [scan + 999] })).status, 400);
   });
 });
+
+describe('contours API', () => {
+  let inst; let t; let scan;
+  const around = [[-487501, -1212691, 255], [-487470, -1212691, 255], [-487470, -1212689, 255], [-487501, -1212689, 255]];
+  before(async () => {
+    inst = await startInstance({ run: async ({ out, onLine }) => { onLine('converting…'); writeTinyOctree(out); } });
+    t = await teamProject(inst, 'Contours');
+    const form = new FormData();
+    form.append('files', new Blob([lasBytes()]), 's.las');
+    scan = (await t.master.post(`/api/projects/${t.project.id}/scans`, form)).data.id;
+    await waitFor(async () => (await t.master.get(`/api/scans/${scan}`)).data.status === 'ready', 5000);
+  });
+  after(() => inst.close());
+
+  it('answers with the lines (none on flat ground) and refuses a bad interval', async () => {
+    const r = await t.jano.post(`/api/projects/${t.project.id}/contours`, { outline: around, scanIds: [scan], interval: 0.5 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data.lines, []);
+    assert.equal((await t.jano.post(`/api/projects/${t.project.id}/contours`, { outline: around, scanIds: [scan], interval: -1 })).status, 400);
+  });
+});

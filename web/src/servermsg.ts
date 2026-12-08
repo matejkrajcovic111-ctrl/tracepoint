@@ -75,6 +75,8 @@ const SK: [string, string][] = [
   ['Outline corners need a height.', 'Rohy obrysu potrebujú výšku.'],
   ['Classes must be LAS class numbers.', 'Triedy musia byť čísla tried LAS.'],
   ['Choose the scans.', 'Vyberte skeny.'],
+  ['The contour interval must be 0.01 to 100 m.', 'Interval vrstevníc musí byť 0,01 až 100 m.'],
+  ['Too many contour lines: choose a larger interval.', 'Príliš veľa vrstevníc: zvoľte väčší interval.'],
   ['Choose the scans to export.', 'Vyberte skeny na export.'],
   ['No ready scan has points there.', 'Žiadny pripravený sken tam nemá body.'],
   ['The export is not finished.', 'Export ešte nie je hotový.'],

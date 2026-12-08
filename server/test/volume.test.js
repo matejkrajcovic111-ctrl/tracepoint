@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { cellSize, makeVolumeGrid, refine } from '../lib/volumegrid.js';
-import { computeQuantity } from '../lib/volume.js';
+import { computeContours, computeQuantity } from '../lib/volume.js';
 import { O, writePointsOctree } from './denoise.test.js';
 
 const square = (s, z = () => 0) => [[0, 0], [s, 0], [s, s], [0, s]].map(([x, y]) => ({ x, y, z: z(x, y) }));
@@ -80,5 +80,36 @@ describe('volume over the scans', () => {
   it('only the classes shown count (none of these: no points)', async () => {
     const r = await computeQuantity({ dirs: [dir], classes: [2], outline });
     assert.equal(r.points, 0);
+  });
+});
+
+describe('contours over the scans', () => {
+  let root, dir;
+  // A cone, 3 m high, 5 m across the base radius, on flat ground: points every 5 cm over 14 x 14 m.
+  const pts = [];
+  for (let x = 0.025; x < 14; x += 0.06) for (let y = 0.025; y < 14; y += 0.06) {
+    pts.push([O[0] + x, O[1] + y, O[2] + Math.max(0, 3 * (1 - Math.hypot(x - 7, y - 7) / 5))]);
+  }
+  const outline = [[0, 0], [14, 0], [14, 14], [0, 14]].map(([x, y]) => [O[0] + x, O[1] + y, O[2]]);
+  before(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-contours-'));
+    dir = path.join(root, 's'); fs.mkdirSync(dir);
+    writePointsOctree(dir, pts);
+  });
+  after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it('rings at every metre around the cone, at their real height, about where they belong', async () => {
+    const r = await computeContours({ dirs: [dir], outline, interval: 1 });
+    const levels = [...new Set(r.lines.map((l) => Math.round((l.v[0][2] - O[2]) * 1000) / 1000))].sort();
+    assert.deepEqual(levels, [1, 2]);
+    for (const l of r.lines) {
+      assert.ok(l.closed);
+      const want = 5 * (1 - (l.v[0][2] - O[2]) / 3);
+      for (const [x, y] of l.v) assert.ok(Math.abs(Math.hypot(x - O[0] - 7, y - O[1] - 7) - want) < 0.15);
+    }
+  });
+
+  it('refuses an interval that is not a positive number of metres', async () => {
+    await assert.rejects(computeContours({ dirs: [dir], outline, interval: 0 }));
   });
 });

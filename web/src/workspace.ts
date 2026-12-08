@@ -7,7 +7,7 @@ import { createPhotoController } from './photoview';
 import { STREET_VIEW_MAX_HEIGHT, streetViewAllowed } from './viewer/groundlookup';
 import { MAPS_SVG, PEGMAN_SVG, SPOTS_SVG } from './googleicons';
 import {
-  AreaIcon, AreasHiddenIcon, PlanAreaIcon, VolumeIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
+  AreaIcon, AreasHiddenIcon, PlanAreaIcon, VolumeIcon, ContourIcon, AreasShownIcon, BreakIcon, CircleIcon, ClipBoxIcon, DistanceIcon, ExtendIcon, LayersIcon,
   IntersectionIcon, MatchPropIcon, PanIcon, PointIcon, PolyCleanIcon, PolylineIcon, SelectIcon, TopViewIcon, TrimIcon,
 } from './cadicons';
 import { polygonCleaner } from './polycleanui';
@@ -36,6 +36,7 @@ import { moveToolbar, normalizeToolbars, toggleToolbar } from './toolbarstate';
 import { closedAtStart, columnOf, defaultColumns, isLegacyLayout, layoutPrefKey, toolbarPrefKey } from './docklayout';
 import { classicUi, setClassicUi } from './uimode';
 import { Quantity } from './quantity';
+import { addContours } from './contours';
 import { startTour } from './tour';
 import { clearPref, getPref, setPref } from './prefs';
 import { DisplayPanel } from './panels/display';
@@ -294,7 +295,8 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     // Volume and Area (temporary measurements over the scans shown).
     { id: 'calc', name: t('toolbar.calc'), buttons: [
       labelled(tool(VolumeIcon, `${t('modify.volume')} (VOL)`, true, () => controller?.runCommand('volume')), t('tool.label.volume')),
-      labelled(tool(PlanAreaIcon, `${t('modify.planarea')} (AA)`, true, () => controller?.runCommand('planarea')), t('tool.label.planarea'))] },
+      labelled(tool(PlanAreaIcon, `${t('modify.planarea')} (AA)`, true, () => controller?.runCommand('planarea')), t('tool.label.planarea')),
+      labelled(tool(ContourIcon, `${t('modify.contour')} (VRS)`, true, () => controller?.runCommand('contour')), t('tool.label.contour'))] },
     { id: 'cloud', name: t('toolbar.cloud'), buttons: [
       labelled(tool(LayersIcon, t('panel.layers'), true, () => showPanel('layers')), t('panel.layers')),
       labelled(tool(ClipBoxIcon, t('clip.button'), true, () => clip?.toggle()), t('tool.label.clip')),
@@ -407,7 +409,7 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
     { label: t('menu.modify'), items: () => COMMANDS.flatMap((c) => [
       ...(['offset', 'break', 'addvertex'].includes(c) ? [{ separator: true, label: '' }] : []),
       { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) }]) },
-    { label: t('menu.calc'), items: () => (['volume', 'planarea'] as const).map((c) => (
+    { label: t('menu.calc'), items: () => (['volume', 'planarea', 'contour'] as const).map((c) => (
       { label: commandLabel(c), shortcut: COMMAND_ALIAS[c], checked: () => controller?.command === c, action: () => controller?.runCommand(c) })) },
     // Point cloud (masters): add scans and cut or clean the cloud with the clipping box.
     ...(isMaster ? [{ label: t('menu.cloud'), master: true, items: () => [
@@ -670,7 +672,12 @@ export async function openWorkspace(root: HTMLElement, user: User, projectId: nu
         drawArea: () => { polyClean?.off(); editor?.stop(); lasso?.start(); },
       } : {}),
       onSelection: (ids) => propsPanel.show(ids),
-      onQuantity: (kind, v) => void quantity?.run(kind, v),
+      onQuantity: (kind, v, interval) => {
+        if (kind !== 'contour') { void quantity?.run(kind, v); return; }
+        const say = (m: string) => controller?.say(m);
+        addContours({ view: view!, model: cad, projectId: project.id, outline: v, interval: interval ?? 0.5, say })
+          .catch((e) => { say((e as Error).message); toast((e as Error).message, 'error'); });
+      },
       onToolChange: (name) => {
         if (name) { lasso?.stop(); editor?.stop(); } // a drawing tool takes the clicks: no area lasso or editing
         toolPanel.setTool(name);

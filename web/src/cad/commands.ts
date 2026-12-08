@@ -11,7 +11,7 @@ import {
 } from './modify';
 
 export type CommandName = 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'break'
-  | 'breakatpoint' | 'join' | 'explode' | 'addvertex' | 'delvertex' | 'matchprop' | 'dist' | 'volume' | 'planarea';
+  | 'breakatpoint' | 'join' | 'explode' | 'addvertex' | 'delvertex' | 'matchprop' | 'dist' | 'volume' | 'planarea' | 'contour';
 
 export const COMMANDS: CommandName[] = ['move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'break',
   'breakatpoint', 'join', 'explode', 'addvertex', 'delvertex', 'matchprop'];
@@ -19,7 +19,7 @@ export const COMMANDS: CommandName[] = ['move', 'copy', 'rotate', 'scale', 'mirr
 /** The name to type for each command (menus show it). */
 export const COMMAND_ALIAS: Record<CommandName, string> = {
   move: 'M', copy: 'C', rotate: 'R', scale: 'SC', mirror: 'MI', offset: 'OF', trim: 'TRIM', extend: 'EX', break: 'BREAK',
-  breakatpoint: 'BRP', join: 'JOIN', explode: 'X', addvertex: 'AV', delvertex: 'DV', matchprop: 'MA', dist: 'DI', volume: 'VOL', planarea: 'AA',
+  breakatpoint: 'BRP', join: 'JOIN', explode: 'X', addvertex: 'AV', delvertex: 'DV', matchprop: 'MA', dist: 'DI', volume: 'VOL', planarea: 'AA', contour: 'VRS',
 };
 
 /** Everything that may be typed (the names above, the full English names and AutoCAD's other short forms). */
@@ -30,7 +30,7 @@ export const COMMAND_ALIASES: Record<string, CommandName | 'selectsimilar' | 'se
   BREAKATPOINT: 'breakatpoint', SP: 'breakatpoint', SPLIT: 'breakatpoint', JOIN: 'join', J: 'join', X: 'explode',
   EXPLODE: 'explode', AV: 'addvertex', ADDVERTEX: 'addvertex', DV: 'delvertex', DELVERTEX: 'delvertex',
   MA: 'matchprop', MATCHPROP: 'matchprop', DI: 'dist', DIST: 'dist', MEA: 'dist', MEASUREGEOM: 'dist', SS: 'selectsimilar', SELECTSIMILAR: 'selectsimilar', ALL: 'selectall',
-  VOL: 'volume', VOLUME: 'volume', AA: 'planarea',
+  VOL: 'volume', VOLUME: 'volume', AA: 'planarea', VRS: 'contour', CONTOUR: 'contour', CONTOURS: 'contour',
 };
 
 export interface NewItem { layerId: number; type: EntityType; geometry: Geometry; props?: Record<string, unknown> }
@@ -41,7 +41,7 @@ export interface Change {
 }
 /** measure: a measured path (DI) to save as a measurement polyline on the layer MERANIE. quantity: an outline to
  *  calculate a volume or an area over (temporary, nothing saved). */
-export interface Step { change?: Change; say?: string; end?: boolean; measure?: V3[]; quantity?: { kind: 'volume' | 'planarea'; v: V3[] } }
+export interface Step { change?: Change; say?: string; end?: boolean; measure?: V3[]; quantity?: { kind: 'volume' | 'planarea' | 'contour'; v: V3[]; interval?: number } }
 export interface CommandCtx {
   get(id: number): Entity | undefined;
   /** Visible objects: cutting edges and boundaries. */
@@ -485,17 +485,34 @@ class Distance extends Command {
   enter(): Step { return this.pts.length >= 2 ? { measure: [...this.pts], end: true } : { end: true }; }
 }
 
-/** Volume (VOL) and Area (AA): click the outline's corners, Enter or right-click calculates. */
+/** Volume (VOL), Area (AA) and Contours (VRS): click the outline's corners, Enter or right-click calculates
+ *  (contours first ask for the interval; Enter keeps the last one). */
 class Outline extends Command {
   phase: Phase = 'point';
   private pts: V3[] = [];
-  prompt() { return t(this.pts.length ? 'cmd.outlineNext' : 'cmd.outlineFirst'); }
+  static interval = 0.5;
+  prompt() {
+    if (this.phase === 'text') return t('cmd.contourInterval').replace('{v}', String(Outline.interval));
+    return t(this.pts.length ? 'cmd.outlineNext' : 'cmd.outlineFirst');
+  }
+  private done(): Step {
+    const kind = this.name as 'volume' | 'planarea' | 'contour';
+    return { quantity: { kind, v: [...this.pts], ...(kind === 'contour' ? { interval: Outline.interval } : {}) }, end: true };
+  }
+  text(s: string): Step | null {
+    if (this.phase !== 'text') return null;
+    const v = num(s);
+    if (v == null || v < 0.01 || v > 100) return { say: t('cmd.badValue') };
+    Outline.interval = v;
+    return this.done();
+  }
   point(p: V3): Step { this.pts.push(p); return {}; }
   preview(cursor: V3 | null): [V3, V3][] { this.cursor = cursor; return outlineSegments(this.pts, cursor); }
   from() { return this.pts[this.pts.length - 1] ?? null; }
   enter(): Step {
     if (this.pts.length < 3) return { say: t('cmd.outlineMin') };
-    return { quantity: { kind: this.name as 'volume' | 'planarea', v: [...this.pts] }, end: true };
+    if (this.name === 'contour' && this.phase !== 'text') { this.phase = 'text'; return {}; }
+    return this.done();
   }
 }
 
@@ -508,7 +525,7 @@ export function makeCommand(name: CommandName, ctx: CommandCtx): Command {
     case 'addvertex': case 'delvertex': return new Vertex(name, ctx);
     case 'matchprop': return new MatchProp(name, ctx);
     case 'dist': return new Distance(name, ctx);
-    case 'volume': case 'planarea': return new Outline(name, ctx);
+    case 'volume': case 'planarea': case 'contour': return new Outline(name, ctx);
     default: return new OnSelection(name, ctx);
   }
 }

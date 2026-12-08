@@ -63,7 +63,7 @@ export interface CadUi {
   /** AREA with nothing suitable selected: draw the area's corners over the view (the area lasso). */
   drawArea?: () => void;
   /** Volume (VOL) or Area (AA) finished: calculate over this outline (temporary). */
-  onQuantity?: (kind: 'volume' | 'planarea', v: V3[]) => void;
+  onQuantity?: (kind: 'volume' | 'planarea' | 'contour', v: V3[], interval?: number) => void;
 }
 
 type SelectMode = 'replace' | 'add' | 'remove';
@@ -707,7 +707,7 @@ export class CadController {
     if (step.say) this.say(step.say);
     const path = cmd.measured();
     if (path) this.renderer.setMeasure(path, this.ui.measureParts());
-    if (step.quantity) this.ui.onQuantity?.(step.quantity.kind, step.quantity.v);
+    if (step.quantity) this.ui.onQuantity?.(step.quantity.kind, step.quantity.v, step.quantity.interval);
     if (step.measure) {
       this.busy = true;
       try { await this.saveMeasurement(step.measure); } catch (err) { this.fail(err); } finally { this.busy = false; }
@@ -858,7 +858,8 @@ export class CadController {
     toast(m, 'error');
   }
 
-  private say(text: string) {
+  /** A line in the command log. */
+  say(text: string) {
     const line = document.createElement('div');
     line.textContent = text;
     this.ui.log.append(line);

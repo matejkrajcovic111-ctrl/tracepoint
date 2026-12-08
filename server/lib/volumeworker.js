@@ -1,13 +1,16 @@
-// One Volume / Area calculation (volume.js) off the main thread. The pending deletions come as rows (functions do not
-// cross threads) and become keep tests here.
+// One Volume / Area or Contours calculation (volume.js) off the main thread. The pending deletions come as rows
+// (functions do not cross threads) and become keep tests here.
 import { parentPort, workerData } from 'node:worker_threads';
 import { deletionsKeep } from './deletions.js';
-import { computeQuantity } from './volume.js';
+import { computeContours, computeQuantity } from './volume.js';
 
-const { dirs, pending, origin, classes, outline } = workerData;
+const { task, dirs, pending, origin, classes, outline, interval } = workerData;
 try {
   const keeps = pending.map((rows) => (rows.length ? deletionsKeep(rows, origin) : null));
-  parentPort.postMessage({ result: await computeQuantity({ dirs, keeps, classes, outline }) });
+  const result = task === 'contours'
+    ? await computeContours({ dirs, keeps, classes, outline, interval })
+    : await computeQuantity({ dirs, keeps, classes, outline });
+  parentPort.postMessage({ result });
 } catch (err) {
   parentPort.postMessage({ error: err.message });
 }
