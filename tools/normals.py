@@ -47,6 +47,10 @@ PER_QUERY = 300
 # Tiles are made smaller (side x SHRINK) at most this often while the densest one is too big for every core.
 SHRINK = 0.7
 SHRINK_STEPS = 10
+# Memory of one process counting / numbering a CHUNK of points, and of one writing an output piece (CHUNK records
+# read and copied, plus the LAZ compressor), with room to spare.
+CHUNK_MEMORY = 256 << 20
+WRITE_MEMORY = 512 << 20
 
 
 def _read(path):
@@ -185,22 +189,61 @@ def run(inputs, out_dir, k=16, tile_points=1_500_000, progress=lambda p: None, w
     lo = np.min(mins, axis=0)
     hi = np.max(maxs, axis=0)
     work = tempfile.mkdtemp(prefix="normals-", dir=out_dir)
+    slots = max(1, int(workers if workers is not None else cpu_cores())) if CAN_FORK else 1
+    budget = memory if memory is not None else memory_budget(available_memory())
     try:
-        normals = _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers, memory)
-        outs = []
-        offset = 0
-        for f, n in zip(inputs, counts):
-            out = os.path.join(out_dir, os.path.splitext(os.path.basename(f))[0] + ".laz")
-            _write(f, out, normals, offset)
-            offset += n
-            outs.append(out)
+        normals = _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, slots, budget)
+        # The output in pieces written side by side (PotreeConverter takes any number of files).
+        writers = _processes(slots, budget, WRITE_MEMORY)
+        pieces = _pieces(inputs, counts, out_dir, writers)
+        # Several writers read and write LAZ on one thread each: lazrs's multi-core mode hangs in a forked process
+        # once the parent has used it.
+        _STATE.update(normals=normals)
+        try:
+            _map(writers, _write_piece, [p + (writers == 1,) for p in pieces])
+        finally:
+            _STATE.clear()
         progress(100)
-        return outs
+        return [p[1] for p in pieces]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers, memory):
+def _processes(slots, budget, each):
+    """How many processes a step may use: the slots, as many as fit in the memory budget at `each` bytes."""
+    if not CAN_FORK:
+        return 1
+    return max(1, slots if budget is None else min(slots, budget // each))
+
+
+def _map(procs, fn, items):
+    """fn over items on `procs` forked processes (they see _STATE as it is now), in order; here when one."""
+    if procs <= 1 or len(items) <= 1:
+        return [fn(i) for i in items]
+    try:
+        with ProcessPoolExecutor(max_workers=min(procs, len(items)), mp_context=mp.get_context("fork")) as pool:
+            return list(pool.map(fn, items))
+    except BrokenProcessPool:
+        raise RuntimeError("a normals worker was stopped by the system (out of memory?); the scan is left as it is")
+
+
+def _pieces(inputs, counts, out_dir, writers):
+    """(source, output, first point, points, row in the normals file) per output piece: each input in pieces of
+    about an equal share of all points (at least CHUNK), so `writers` processes have about the same work."""
+    share = max(CHUNK, -(-int(sum(counts)) // max(1, writers)))
+    pieces, row = [], 0
+    for f, n in zip(inputs, counts):
+        base = os.path.join(out_dir, os.path.splitext(os.path.basename(f))[0])
+        parts = max(1, -(-int(n) // share))
+        step = -(-int(n) // parts) if n else 0
+        for i in range(parts):
+            a = i * step
+            pieces.append((f, f"{base}.laz" if parts == 1 else f"{base}-{i + 1}.laz", a, max(0, min(int(n), a + step) - a), row + a))
+        row += int(n)
+    return pieces
+
+
+def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, slots, budget):
     mm = lambda name, dtype, shape: np.lib.format.open_memmap(os.path.join(work, name), "w+", dtype, shape)
     normals = mm("normals.npy", np.int8, (max(n_all, 1), 3))
     if n_all == 0:
@@ -217,15 +260,19 @@ def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers, mem
                 xyz[off:off + n, 2] = ch.z - lo[2]
                 off += n
     w, d = max(hi[0] - lo[0], 1e-6), max(hi[1] - lo[1], 1e-6)
-    slots = max(1, int(workers if workers is not None else cpu_cores())) if CAN_FORK else 1
-    budget = memory if memory is not None else memory_budget(available_memory())
     if budget is None:
         slots = 1  # nothing to go by: one tile at a time
-    tile, nx, ny, margin, sizes = plan_tiles(xyz, n_all, w, d, tile_points, budget, slots)
     tid = mm("tile.npy", np.int32, (n_all,))
-    for a in range(0, n_all, CHUNK):
-        b = min(n_all, a + CHUNK)
-        tid[a:b] = _tile_ids(xyz[a:b], tile, nx, ny)
+    # Counting the points per tile and numbering them, chunk by chunk on every core (forked: they share xyz and tid).
+    chunks = [(a, min(n_all, a + CHUNK)) for a in range(0, n_all, CHUNK)]
+    procs = _processes(slots, budget, CHUNK_MEMORY)
+    _STATE.update(xyz=xyz, tid=tid)
+    try:
+        count = lambda tile, nx, ny: sum(_map(procs, _count_chunk, [(a, b, tile, nx, ny) for a, b in chunks]))
+        tile, nx, ny, margin, sizes = plan_tiles(xyz, n_all, w, d, tile_points, budget, slots, count)
+        _map(procs, _number_chunk, [(a, b, tile, nx, ny) for a, b in chunks])
+    finally:
+        _STATE.clear()
     starts = np.concatenate([[0], np.cumsum(sizes)[:-1]])
     # Point indices grouped by tile (a counting sort, chunk by chunk; ascending within each tile).
     order = mm("order.npy", np.int32 if n_all < 2**31 else np.int64, (n_all,))
@@ -259,6 +306,8 @@ def _normals(inputs, work, n_all, lo, hi, k, tile_points, progress, workers, mem
             with ProcessPoolExecutor(max_workers=slots, mp_context=mp.get_context("fork")) as pool:
                 while pending or running:
                     for t in list(pending):
+                        if gate.running >= gate.slots:
+                            break  # every slot busy: no need to look at the rest
                         if not gate.fits(need[t]):
                             continue
                         gate.start(need[t])
@@ -281,18 +330,32 @@ def _tile_ids(xy, tile, nx, ny):
     return (xy[:, 0] // tile).astype(np.int64).clip(0, nx - 1) + nx * (xy[:, 1] // tile).astype(np.int64).clip(0, ny - 1)
 
 
-def plan_tiles(xyz, n_all, w, d, tile_points, budget, slots):
+def _count_chunk(job):
+    a, b, tile, nx, ny = job
+    return np.bincount(_tile_ids(_STATE["xyz"][a:b], tile, nx, ny), minlength=nx * ny)
+
+
+def _number_chunk(job):
+    a, b, tile, nx, ny = job
+    _STATE["tid"][a:b] = _tile_ids(_STATE["xyz"][a:b], tile, nx, ny)
+
+
+def plan_tiles(xyz, n_all, w, d, tile_points, budget, slots, count=None):
     """Square tiles in plan of about tile_points points each on average, made smaller (down to the neighbour margin)
     while the densest tile's memory would not let every slot work: tile_memory of the largest neighbourhood at most
-    budget / slots. Returns tile side, nx, ny, margin and the points per tile."""
+    budget / slots. count(tile, nx, ny): the points per tile (default: counted here, chunk by chunk). Returns tile side,
+    nx, ny, margin and the points per tile."""
     spacing = math.sqrt(w * d / n_all)
     smallest = max(0.5, 10 * spacing)
     tile = max(math.sqrt(w * d * tile_points / n_all), 0.5)
     for step in range(SHRINK_STEPS + 1):
         nx, ny = int(w // tile) + 1, int(d // tile) + 1
-        sizes = np.zeros(nx * ny, np.int64)
-        for a in range(0, n_all, CHUNK):
-            sizes += np.bincount(_tile_ids(xyz[a:min(n_all, a + CHUNK)], tile, nx, ny), minlength=nx * ny)
+        if count is not None:
+            sizes = np.asarray(count(tile, nx, ny), np.int64)
+        else:
+            sizes = np.zeros(nx * ny, np.int64)
+            for a in range(0, n_all, CHUNK):
+                sizes += np.bincount(_tile_ids(xyz[a:min(n_all, a + CHUNK)], tile, nx, ny), minlength=nx * ny)
         if budget is None or step == SHRINK_STEPS or tile * SHRINK < smallest:
             break
         if tile_memory(neighbourhood(sizes, nx, ny).max(), sizes.max()) * slots <= budget:
@@ -341,14 +404,23 @@ def _tile(t):
     return len(own)
 
 
-def _laz_backend():
-    """laspy's multi-core LAZ compressor when it is installed (the output is the same LAZ), else the default."""
+def _laz_backend(parallel=True):
+    """laspy's LAZ compressor: lazrs on every core (parallel) or on one (when several pieces are written side by
+    side) when it is installed (the output is the same LAZ), else the default."""
     available = laspy.LazBackend.detect_available()
-    return laspy.LazBackend.LazrsParallel if laspy.LazBackend.LazrsParallel in available else None
+    want = laspy.LazBackend.LazrsParallel if parallel else laspy.LazBackend.Lazrs
+    return want if want in available else None
 
 
-def _write(src, out, normals, offset):
-    with laspy.open(src) as r:
+def _write_piece(piece):
+    src, out, first, n, row, alone = piece
+    _write(src, out, _STATE["normals"], row, first, n, alone)
+
+
+def _write(src, out, normals, offset, first=0, count=None, alone=True):
+    """Points first .. first + count of src (all by default) with their normals (rows from offset) to out. alone:
+    the only writer, so LAZ is read and written on every core; else on one each."""
+    with laspy.open(src, laz_backend=_laz_backend(parallel=alone)) as r:
         header = r.header
         have = set(header.point_format.extra_dimension_names)
         # A copy: adding the normals to the reader's own point format would change how the source is read.
@@ -361,10 +433,17 @@ def _write(src, out, normals, offset):
         if missing:
             new.add_extra_dims(missing)
         dims = [d for d in header.point_format.dimension_names if d not in NAMES]
-        with laspy.open(out, mode="w", header=new, do_compress=True, laz_backend=_laz_backend()) as w:
+        left = header.point_count - first if count is None else count
+        if first:
+            r.seek(first)
+        with laspy.open(out, mode="w", header=new, do_compress=True, laz_backend=_laz_backend(parallel=alone)) as w:
             pos = offset
-            for ch in r.chunk_iterator(CHUNK):
+            while left > 0:
+                ch = r.read_points(min(CHUNK, left))
                 n = len(ch)
+                if n == 0:
+                    break
+                left -= n
                 rec = laspy.ScaleAwarePointRecord.zeros(n, header=new)
                 for d in dims:
                     rec[d] = ch[d]

@@ -105,6 +105,28 @@ class NormalsTest(unittest.TestCase):
             np.testing.assert_array_equal(np.asarray(one[name]), np.asarray(many[name]))
 
     @unittest.skipUnless(normals.CAN_FORK, "parallel workers need fork (Linux)")
+    def test_output_in_pieces_written_side_by_side_holds_the_same_points_and_normals(self):
+        xy = self.rng.uniform(0, 40, (30000, 2))
+        a, b = os.path.join(self.tmp, "a.las"), os.path.join(self.tmp, "b.laz")
+        write_las(a, np.column_stack([xy[:20000], np.sin(xy[:20000, 0] / 3)]))
+        write_las(b, np.column_stack([xy[20000:], np.sin(xy[20000:, 0] / 3)]))  # a LAZ input is split as well
+        plenty = 1 << 40
+        whole = [laspy.read(f) for f in normals.run([a, b], os.path.join(self.tmp, "one"), tile_points=2000, workers=1, memory=plenty)]
+        chunk = normals.CHUNK
+        normals.CHUNK = 3000  # small chunks: counting, numbering and writing in many pieces
+        try:
+            outs = normals.run([a, b], os.path.join(self.tmp, "many"), tile_points=2000, workers=4, memory=plenty)
+        finally:
+            normals.CHUNK = chunk
+        self.assertEqual(len(whole), 2)
+        self.assertGreater(len(outs), 2, outs)
+        pieces = [laspy.read(f) for f in outs]
+        self.assertEqual(sum(len(p) for p in pieces), 30000)
+        for dim in ("X", "Y", "Z", "classification", "red") + normals.NAMES:
+            np.testing.assert_array_equal(np.concatenate([np.asarray(p[dim]) for p in pieces]),
+                                          np.concatenate([np.asarray(w[dim]) for w in whole]), dim)
+
+    @unittest.skipUnless(normals.CAN_FORK, "parallel workers need fork (Linux)")
     def test_too_little_memory_still_finishes_one_tile_at_a_time(self):
         xy = self.rng.uniform(0, 20, (20000, 2))
         src = os.path.join(self.tmp, "m.las")
