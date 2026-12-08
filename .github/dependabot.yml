@@ -1,0 +1,22 @@
+# Dependabot: weekly pull requests for newer npm packages and GitHub Actions; the checks run on each. Minor and patch
+# updates come together in one pull request, a new major version in its own. install.sh's pinned downloads (Node.js,
+# Python, uv, laspy, lazrs, scipy) are checked by .github/workflows/deps-check.yml instead.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']

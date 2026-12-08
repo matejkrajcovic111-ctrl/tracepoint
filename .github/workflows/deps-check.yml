@@ -1,0 +1,48 @@
+# Weekly dependency check: install.sh's pinned downloads against their newest releases (tools/check-pins.py) and the
+# server's npm packages against known security holes (npm audit). When something is behind or vulnerable it keeps one
+# open issue "Dependency check" up to date; when all is current it closes it. Dependabot (.github/dependabot.yml)
+# opens pull requests for the npm packages and the GitHub Actions themselves.
+name: deps-check
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+  push: # also when the pins or this check change: the issue shows at once whether an update cleared it
+    branches: [main]
+    paths: [install.sh, tools/check-pins.py, .github/workflows/deps-check.yml]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pins and security holes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="$RUNNER_TEMP/body.md"
+          : > "$body"
+          pins=$(python3 tools/check-pins.py install.sh)
+          if [ -n "$pins" ]; then
+            printf '## Newer releases of what install.sh pins\n\n%s\nUpdate the version (and its SHA-256 where it has one) in install.sh, test an install, release.\n\n' "$pins" >> "$body"
+          fi
+          if ! audit=$(npm audit --omit=dev --audit-level=high 2>&1); then
+            printf '## Known security holes in the server'"'"'s npm packages\n\n```\n%s\n```\n\nDependabot usually has a pull request for these already.\n' "$audit" >> "$body"
+          fi
+          title="Dependency check"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number,title -q ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -s "$body" ]; then
+            printf '\n_Checked %s by .github/workflows/deps-check.yml._\n' "$(date -u +%Y-%m-%d)" >> "$body"
+            if [ -n "$open" ]; then gh issue edit "$open" --body-file "$body"; else gh issue create --title "$title" --body-file "$body"; fi
+            cat "$body"
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Everything is current again ($(date -u +%Y-%m-%d))."
+          else
+            echo "Everything is current."
+          fi

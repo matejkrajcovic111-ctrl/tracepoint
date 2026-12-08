@@ -46,6 +46,8 @@ jobs:
       - name: Python files parse
         run: |
           git ls-files -z '*.py' | xargs -0 -r python3 -m py_compile
+      - name: Dependency check script works
+        run: python3 -m unittest tools/test_check_pins.py
   security:
     runs-on: host
     timeout-minutes: 10
