@@ -135,7 +135,11 @@ main() {
     say "Updating tracepoint ${before:-?} (${installed:0:7}) -> $(version_of "$src") (${commit:0:7})"
   fi
 
+  # Ctrl+C while install.sh runs is install.sh's to handle (it skips the account question with it); this script
+  # then goes on and records the installation. Not ignored ('' would be inherited and install.sh could not react).
+  trap ':' INT
   TP_PREFIX=$prefix bash "$src/install.sh"
+  trap - INT
   printf '%s\n' "$commit" > "$prefix/installed-commit"
   install_update_command "$UPDATE_CMD" "$prefix" "$src/get.sh"
   printf '  Update later with: sudo tracepoint-update\n\n'

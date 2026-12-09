@@ -156,6 +156,7 @@ ask_account() { # asks for the first master account and makes it: true (MASTER_U
     esac
   done
   pw="" pw2=""
+  [ "$UI_SKIP" = 0 ] || printf '\n' > "$out"   # the line Ctrl+C cut short
   trap 'ui_cleanup; exit 130' INT TERM
   [ -n "${MASTER_USER:-}" ]
 }
