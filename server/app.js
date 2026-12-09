@@ -6,7 +6,7 @@ import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
 import {
-  COOKIE, checkNoUser, clearCookie, codesMatch, createSession, createThrottle, deleteSession, deleteUserSessions,
+  COOKIE, checkNoUser, clearCookie, codesMatch, createFirstMaster, createSession, createThrottle, deleteSession, deleteUserSessions,
   ensureSetupCode, hashPassword, parseCookies, sessionCookie, sessionUser, validatePassword,
   validateUsername, verifyPassword,
 } from './lib/auth.js';
@@ -138,19 +138,11 @@ export function createApp({ cfg, db, converter, live, pointExports = null, groun
       throttle.fail(req.ip);
       fail(403, 'The setup code is not right. It is printed by the installer and in setup-code.txt.');
     }
-    const username = text(req.body.username, { field: 'User name', max: 40 });
-    const err = validateUsername(username) || validatePassword(req.body.password, username);
-    if (err) fail(400, err);
-    const displayName = text(req.body.displayName || username, { field: 'Name', max: 80 });
-    const hash = await hashPassword(req.body.password);
-    const id = tx(db, () => {
-      if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n) fail(409, 'tracepoint is already set up.');
-      return db.prepare(`INSERT INTO users (username, display_name, role, password_hash) VALUES (?, ?, 'master', ?)`)
-        .run(username, displayName, hash).lastInsertRowid;
-    });
-    fs.rmSync(cfg.setupCodeFile, { force: true });
-    res.set('Set-Cookie', sessionCookie(createSession(db, Number(id), cfg.sessionDays), cookieOpts));
-    res.status(201).json({ user: { id: Number(id), username, displayName, role: 'master' } });
+    const user = await createFirstMaster(db, {
+      username: req.body.username, displayName: req.body.displayName, password: req.body.password,
+    }, cfg.setupCodeFile);
+    res.set('Set-Cookie', sessionCookie(createSession(db, user.id, cfg.sessionDays), cookieOpts));
+    res.status(201).json({ user });
   }));
 
   app.post('/api/login', wrap(async (req, res) => {

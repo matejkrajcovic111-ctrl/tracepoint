@@ -2,6 +2,8 @@
 // the one-time setup code for the first master account, and a simple login throttle.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { tx } from './db.js';
+import { HttpError, text } from './http.js';
 
 const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 export const COOKIE = 'tp_session';
@@ -150,6 +152,33 @@ export function ensureSetupCode(db, file) {
   const code = `${pick()}-${pick()}`;
   fs.writeFileSync(file, code + '\n', { mode: 0o600 });
   return code;
+}
+
+/**
+ * Makes the first master account: by the web first-run page (after its setup code) and by the installer
+ * (tools/create-master.mjs). Only while there is no account; removes the setup code file. Errors are HttpErrors:
+ * 400 code 'invalid' for a bad name or password, 409 code 'exists' once an account exists.
+ */
+export async function createFirstMaster(db, { username, displayName, password }, setupCodeFile) {
+  const invalid = (msg) => { throw new HttpError(400, msg, 'invalid'); };
+  const exists = () => { throw new HttpError(409, 'tracepoint is already set up.', 'exists'); };
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  if (count()) exists();
+  let name; let shown;
+  try {
+    name = text(username, { field: 'User name', max: 40 });
+    shown = text(displayName || '', { field: 'Name', max: 80, required: false }) || name;
+  } catch (e) { invalid(e.message); }
+  const err = validateUsername(name) || validatePassword(password, name);
+  if (err) invalid(err);
+  const hash = await hashPassword(password);
+  const id = tx(db, () => {
+    if (count()) exists();
+    return Number(db.prepare(`INSERT INTO users (username, display_name, role, password_hash) VALUES (?, ?, 'master', ?)`)
+      .run(name, shown, hash).lastInsertRowid);
+  });
+  if (setupCodeFile) fs.rmSync(setupCodeFile, { force: true });
+  return { id, username: name, displayName: shown, role: 'master' };
 }
 
 export function codesMatch(a, b) {
