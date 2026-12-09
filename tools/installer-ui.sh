@@ -172,3 +172,89 @@ ui_cleanup() { # stops the spinner and gives the terminal back as it was; safe t
   if [ "$UI_RICH" = 1 ]; then printf '\033[?25h'; fi
   if [ "${UI_ECHO_OFF:-0}" = 1 ]; then { stty echo <&3; } 2>/dev/null || true; UI_ECHO_OFF=0; fi
 }
+
+# ---------------------------------------------------------------- the logo
+# One glyph per element, so it draws the same whatever the locale (bash counts bytes without a UTF-8 one).
+UI_LOGO1=(▀ █ ▀ ' ' █ ▀ █ ' ' ▄ ▀ █ ' ' █ ▀ ▀ ' ' █ ▀ ▀ ' ' █ ▀ █ ' ' █ ▀ █ ' ' █ ' ' █ ▄ ' ' █ ' ' ▀ █ ▀)
+UI_LOGO2=(' ' █ ' ' ' ' █ ▀ ▄ ' ' █ ▀ █ ' ' █ ▄ ▄ ' ' █ █ ▄ ' ' █ ▀ ▀ ' ' █ ▄ █ ' ' █ ' ' █ ' ' ▀ █ ' ' ' ' █ ' ')
+UI_TAG='point clouds, as a team'
+
+ui_logo() { # subtitle: the name, drawn by a scan line sweeping across it while points fly in (plain: one line)
+  [ "${TP_UI_LOGO_SHOWN:-}" != 1 ] || return 0
+  export TP_UI_LOGO_SHOWN=1
+  if [ "$UI_RICH" != 1 ]; then printf 'tracepoint — %s\n' "$1"; return 0; fi
+  local w=${#UI_LOGO1[@]} inner=48 c i col=() r g fr row1 row2 tag dots ch pos
+  for ((i = 0; i < w; i++)); do # cyan → violet, one colour per column
+    r=$((80 + 90 * i / (w - 1))); g=$((220 - 100 * i / (w - 1)))
+    col[i]=$(ui_rgb "$r" "$g" 255)
+  done
+  local edge
+  edge=$(printf '%*s' "$inner" '' | sed 's/ /─/g')
+  printf '\n\033[?25l  %s╭%s╮%s\n' "$U_ACC" "$edge" "$U_0"
+  for fr in 0 1 2 3 4 5 6 7 8 9 10 11 12 13; do
+    c=$((fr * (w + 3) / 13)) # the scan line's column
+    row1="" row2=""
+    for ((i = 0; i < w; i++)); do
+      if [ "$i" -lt "$c" ]; then row1+="${col[i]}${UI_LOGO1[i]}"; row2+="${col[i]}${UI_LOGO2[i]}"
+      elif [ "$i" = "$c" ]; then row1+=$'\033[1;97m'"│"; row2+=$'\033[1;97m'"│"
+      elif [ $(( (i * 7 + fr * 3) % 11 )) = 0 ]; then row1+="$U_D$U_ACC2·"; row2+=" "
+      elif [ $(( (i * 5 + fr * 7) % 13 )) = 0 ]; then row1+=" "; row2+="$U_D$U_ACC·"
+      else row1+=" "; row2+=" "; fi
+      row1+="$U_0"; row2+="$U_0"
+    done
+    # points drifting in from the right on the tagline row, settling as the scan ends
+    dots=""
+    for ((i = 0; i < 4; i++)); do
+      pos=$(( 3 + i * 4 + (13 - fr) * (3 + i) ))
+      [ "$pos" -lt $((inner - 4)) ] || continue
+      dots+="\033[$((pos + 4))G${col[$(( (i * 9) % w ))]}·$U_0"
+    done
+    tag=""
+    [ "$fr" -lt 9 ] || tag="\033[24G$U_D$UI_TAG$U_0"
+    [ "$fr" = 0 ] || printf '\033[3A'
+    printf '\r\033[K  %s│%s   %s%*s%s│%s\n' "$U_ACC" "$U_0" "$row1" $((inner - 3 - w)) '' "$U_ACC" "$U_0"
+    printf '\r\033[K  %s│%s   %s%*s%s│%s\n' "$U_ACC" "$U_0" "$row2" $((inner - 3 - w)) '' "$U_ACC" "$U_0"
+    printf '\r\033[K  %s│%s%*s%s│%s' "$U_ACC" "$U_0" "$inner" '' "$U_ACC" "$U_0"
+    ch=$(printf '%b%b' "$dots" "$tag"); printf '%s\n' "$ch"
+    sleep 0.07
+  done
+  # the final frame: the whole name, the tagline after a few settled points
+  printf '\033[3A'
+  row1="" row2=""
+  for ((i = 0; i < w; i++)); do row1+="${col[i]}${UI_LOGO1[i]}"; row2+="${col[i]}${UI_LOGO2[i]}"; done
+  printf '\r\033[K  %s│%s   %s%s%*s%s│%s\n' "$U_ACC" "$U_0" "$U_B" "$row1" $((inner - 3 - w)) '' "$U_ACC" "$U_0"
+  printf '\r\033[K  %s│%s   %s%s%*s%s│%s\n' "$U_ACC" "$U_0" "$U_B" "$row2" $((inner - 3 - w)) '' "$U_ACC" "$U_0"
+  printf '\r\033[K  %s│%s   %s·  ·   ·    ·  ·   %s%s%s%*s%s│%s\n' "$U_ACC" "$U_0" "${col[4]}" "$U_0$U_D" "$UI_TAG" "$U_0" \
+    $((inner - 22 - ${#UI_TAG})) '' "$U_ACC" "$U_0"
+  printf '  %s╰%s╯%s\n' "$U_ACC" "$edge" "$U_0"
+  printf '   %s%s%s\n\n\033[?25h' "$U_D" "$1" "$U_0"
+}
+
+# ---------------------------------------------------------------- hidden input
+ui_secret() { # prompt: reads one line from fd 3 without showing it (• per character in rich mode); prints it
+  local out=${TP_TTY_OUT:-/dev/tty} v="" c
+  if [ ! -t 3 ]; then # answers from a file (tests) or nothing to read
+    printf '%s: ' "$1" > "$out"
+    IFS= read -r v <&3 || true
+    printf '%s\n' "${v%$'\r'}"
+    return 0
+  fi
+  printf '%s: ' "$1" > "$out"
+  UI_ECHO_OFF=1
+  stty -echo <&3 2>/dev/null || true
+  if [ "$UI_RICH" = 1 ]; then
+    while IFS= read -r -s -n1 -d '' c <&3; do
+      case "$c" in
+        $'\n'|$'\r'|'') break ;;
+        $'\177'|$'\b') if [ -n "$v" ]; then v=${v%?}; printf '\b \b' > "$out"; fi ;;
+        *) v+=$c; printf '%s•%s' "$U_ACC" "$U_0" > "$out" ;;
+      esac
+    done
+  else
+    IFS= read -r -s v <&3 || true
+  fi
+  stty echo <&3 2>/dev/null || true
+  UI_ECHO_OFF=0
+  printf '\n' > "$out"
+  printf '%s\n' "$v"
+}

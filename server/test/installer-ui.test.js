@@ -96,4 +96,34 @@ describe('installer UI', () => {
     const r = uiSh('ui_init; ui_warn "low memory"');
     assert.equal(r.err.trim(), 'Note: low memory');
   });
+  it('logo plain: the name and the subtitle', () => {
+    assert.equal(uiSh('ui_init; ui_logo "Ubuntu 24.04"').out.trim(), 'tracepoint — Ubuntu 24.04');
+  });
+
+  it('logo skipped when already shown (get.sh drew it), and marks itself shown', () => {
+    assert.equal(uiSh('ui_init; ui_logo "x"', { TP_UI_LOGO_SHOWN: '1' }).out.trim(), '');
+    assert.equal(uiSh('ui_init; ui_logo "x" >/dev/null; echo "$TP_UI_LOGO_SHOWN"').out.trim(), '1');
+  });
+
+  it('logo rich: animated, done within 2 s, with the tagline', () => {
+    const t = Date.now();
+    const r = uiSh('ui_init; ui_logo "Ubuntu 24.04 · 16 cores"', { TP_UI_FORCE: 'rich', COLORTERM: 'truecolor' });
+    assert.equal(r.status, 0, r.err);
+    assert.ok(Date.now() - t < 2000 + 1500, 'about a second (plus bash start-up)');
+    assert.ok(r.out.includes('point clouds, as a team'));
+    assert.ok(r.out.includes('\x1b[38;2;'), 'truecolor gradient');
+    assert.ok(r.out.includes('▀') && r.out.includes('▄'), 'the block letters');
+  });
+
+  it('ui_secret keeps the line exactly (not a terminal: read as it is)', () => {
+    const f = path.join(dir, 'secret.txt');
+    fs.writeFileSync(f, ' ž\\ "q" $x `y` \r\n');
+    const r = uiSh(`exec 3<"${unix(f)}"; ui_init; v=$(ui_secret "Password"); printf '[%s]' "$v"`, { TP_TTY_OUT: '/dev/null' });
+    assert.equal(r.out.trim(), '[ ž\\ "q" $x `y` ]');
+  });
+
+  it('ui_secret with nothing to read gives an empty answer', () => {
+    const r = uiSh(`exec 3</dev/null; ui_init; v=$(ui_secret "Password"); printf '[%s]' "$v"`, { TP_TTY_OUT: '/dev/null' });
+    assert.equal(r.out.trim(), '[]');
+  });
 });
