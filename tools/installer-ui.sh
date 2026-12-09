@@ -249,8 +249,9 @@ ui_secret() { # prompt: reads one line from fd 3 without showing it (• per cha
     printf '%s\n' "${v%$'\r'}"
     return 0
   fi
-  printf '%s: ' "$1" > "$out"
+  # Echo off before the prompt shows: typing (or a paste) that comes at once is never shown.
   stty -echo <&3 2>/dev/null || true
+  printf '%s: ' "$1" > "$out"
   if [ "$UI_RICH" = 1 ]; then
     while IFS= read -r -s -n1 -d '' c <&3; do
       case "$c" in
