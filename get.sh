@@ -17,7 +17,27 @@ DEFAULT_REPO=https://github.com/matejkrajcovic111-ctrl/tracepoint.git
 UPDATE_CMD=/usr/local/sbin/tracepoint-update
 
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-die() { printf '\n\033[31mtracepoint: %s\033[0m\n' "$*" >&2; exit 1; }
+die() { fetching_stop; printf '\n\033[31mtracepoint: %s\033[0m\n' "$*" >&2; exit 1; }
+
+# The look: until the source is here, one spinner line of its own; then the installer's (tools/installer-ui.sh,
+# from the copy just fetched) draws the logo, and install.sh goes on in the same style.
+FETCH_PID=""
+fancy() { [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR:-}" ] && [ "${TP_PLAIN:-}" != 1 ]; }
+fetching_start() { # version: "Getting tracepoint <version>" with a spinner (plain: one line)
+  if ! fancy; then printf '==> Getting tracepoint %s\n' "$1"; return 0; fi
+  printf '\033[?25l'
+  ( trap 'exit 0' TERM; f=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏); k=0
+    while :; do printf '\r\033[K  \033[36m%s\033[0m Getting tracepoint %s' "${f[k % 10]}" "$1"; k=$((k + 1)); sleep 0.1; done ) &
+  FETCH_PID=$!
+}
+fetching_stop() {
+  [ -n "$FETCH_PID" ] || return 0
+  kill "$FETCH_PID" 2>/dev/null || true; wait "$FETCH_PID" 2>/dev/null || true; FETCH_PID=""
+  printf '\r\033[K\033[?25h'
+}
+update_line() { # before after: the line under the logo
+  if [ -n "$1" ]; then printf 'update %s → %s\n' "$1" "$2"; else printf 'install %s\n' "$2"; fi
+}
 
 pick_version() { # repo wanted: the version to check out; the newest vX.Y.Z tag when none is asked for
   local repo=$1 wanted=$2 newest
@@ -83,24 +103,40 @@ main() {
   before=$(version_of "$src")
   installed=$(cat "$prefix/installed-commit" 2>/dev/null || true)
   version=$(pick_version "$repo" "${TP_VERSION:-}")
-  say "Getting tracepoint $version from $repo"
+  trap fetching_stop EXIT
+  fetching_start "$version"
   install -d -m 755 "$prefix"
   commit=$(fetch_source "$repo" "$src" "$version")
+  fetching_stop
+  local ui=no
+  if [ -f "$src/tools/installer-ui.sh" ]; then
+    # shellcheck source=tools/installer-ui.sh
+    . "$src/tools/installer-ui.sh"
+    ui=yes
+    ui_init
+    if [ -n "$installed" ]; then ui_logo "$(update_line "${before:-?}" "$(version_of "$src")")"
+    else ui_logo "$(update_line "" "$(version_of "$src")")"; fi
+  fi
 
   if [ "$commit" = "$installed" ] && [ "${TP_REINSTALL:-}" != 1 ]; then
-    printf '\ntracepoint %s (%s) is installed already; nothing to do.\n' "$(version_of "$src")" "${commit:0:7}"
-    printf 'To run the installer again anyway (e.g. with new options): TP_REINSTALL=1\n'
+    if [ "$ui" = yes ]; then
+      ui_card "tracepoint $(version_of "$src") is installed already" "Nothing to do (${commit:0:7})." \
+        "To run the installer again anyway (e.g. with new options): TP_REINSTALL=1"
+    else
+      printf '\ntracepoint %s (%s) is installed already; nothing to do.\n' "$(version_of "$src")" "${commit:0:7}"
+      printf 'To run the installer again anyway (e.g. with new options): TP_REINSTALL=1\n'
+    fi
     install_update_command "$UPDATE_CMD" "$prefix" "$src/get.sh"
     return
   fi
-  if [ -n "$installed" ]; then
+  if [ -n "$installed" ] && [ "$ui" != yes ]; then
     say "Updating tracepoint ${before:-?} (${installed:0:7}) -> $(version_of "$src") (${commit:0:7})"
   fi
 
   TP_PREFIX=$prefix bash "$src/install.sh"
   printf '%s\n' "$commit" > "$prefix/installed-commit"
   install_update_command "$UPDATE_CMD" "$prefix" "$src/get.sh"
-  printf 'Update later with: sudo tracepoint-update\n'
+  printf '  Update later with: sudo tracepoint-update\n\n'
 }
 
 SELF=${BASH_SOURCE[0]:-} # this file (none when piped from curl)
