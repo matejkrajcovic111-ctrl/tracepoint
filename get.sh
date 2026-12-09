@@ -36,7 +36,9 @@ fetching_stop() {
   printf '\r\033[K\033[?25h'
 }
 update_line() { # before after: the line under the logo
-  if [ -n "$1" ]; then printf 'update %s → %s\n' "$1" "$2"; else printf 'install %s\n' "$2"; fi
+  if [ -z "$1" ]; then printf 'install %s\n' "$2"
+  elif [ "$1" = "$2" ]; then printf 'version %s\n' "$2"
+  else printf 'update %s → %s\n' "$1" "$2"; fi
 }
 
 pick_version() { # repo wanted: the version to check out; the newest vX.Y.Z tag when none is asked for

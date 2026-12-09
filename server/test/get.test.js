@@ -94,6 +94,7 @@ describe('get.sh look', () => {
   it('the line under the logo: update from → to, or a new install', () => {
     assert.equal(getSh('update_line 1.2.0 1.3.0'), 'update 1.2.0 → 1.3.0');
     assert.equal(getSh('update_line "" 1.3.0'), 'install 1.3.0');
+    assert.equal(getSh('update_line 1.3.0 1.3.0'), 'version 1.3.0', 'the same version: no arrow');
   });
 
   it('getting the source shows one plain line when not a terminal', () => {

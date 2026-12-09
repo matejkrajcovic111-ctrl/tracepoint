@@ -795,7 +795,7 @@ ai_state="not on this server (it can run on a computer with a graphics card: doc
 card+=("Cadastre    $parcels_state" "AI          $ai_state" "Settings    $ENV_FILE" "Data        $TP_DATA"
   "Logs        journalctl -u tracepoint" "Install log $UI_LOG")
 ui_card "tracepoint $(app_version "$APP") is running" "${card[@]}"
-printf '\n  Keep it on your own network or VPN (it is not made for the open internet). Updating, backups: docs/INSTALL.md.\n\n'
+printf '\n  Keep it on your own network or VPN; it is not made for the open internet.\n  Updating, backups: docs/INSTALL.md.\n'
 if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1 && ! firewall-cmd -q --query-port="$port/tcp" 2>/dev/null; then
   warn "the firewall (firewalld) is on: let your network in with  sudo firewall-cmd --permanent --add-port=$port/tcp && sudo firewall-cmd --reload"
 elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'Status: active'; then
