@@ -468,7 +468,7 @@ install -d -o root -g root -m 755 "$TP_PREFIX"
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 750 "$TP_DATA"
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"; ui_cleanup' EXIT
+trap 'ui_exit "$?"; rm -rf "$tmp"' EXIT
 fetch() { # url sha256 output
   ui_run curl -fsSL --retry 3 -o "$3" "$1" || die "download failed: $1"
   ui_run sh -c 'echo "$1  $2" | sha256sum -c --quiet -' sh "$2" "$3" || die "checksum mismatch for $1"
@@ -628,8 +628,10 @@ systemctl stop tracepoint 2>/dev/null || true
 if [ -n "$TP_IMPORT_FROM" ] && data_is_empty; then
   say "Copying the data from $TP_IMPORT_FROM (this can take a while for large scans)"
   # Read as root, written as the service user: tar keeps the folder structure, the new owner is the service user.
-  tar -C "$TP_IMPORT_FROM" --exclude=./server.pid --exclude=./server.log -cf - . 2>> "$UI_LOG" | as_user tar -C "$TP_DATA" -xf - 2>> "$UI_LOG"
-  ui_run as_user node "$new/tools/relocate-data.mjs" "$(cd "$TP_IMPORT_FROM" && pwd -P)" "$TP_DATA"
+  tar -C "$TP_IMPORT_FROM" --exclude=./server.pid --exclude=./server.log -cf - . 2>> "$UI_LOG" | as_user tar -C "$TP_DATA" -xf - 2>> "$UI_LOG" ||
+    die "copying the data from $TP_IMPORT_FROM failed (free disk space?)."
+  ui_run as_user node "$new/tools/relocate-data.mjs" "$(cd "$TP_IMPORT_FROM" && pwd -P)" "$TP_DATA" ||
+    die "pointing the copied scans at $TP_DATA failed."
 fi
 
 say "Starting tracepoint"

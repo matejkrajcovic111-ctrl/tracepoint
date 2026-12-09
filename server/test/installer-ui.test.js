@@ -142,4 +142,28 @@ describe('installer UI', () => {
     assert.ok(!r.err.includes('install log'), 'no log yet');
     assert.match(r.out, /done/);
   });
+  it('a command that fails inside a step (set -e, no die) still says it stopped, with the log', () => {
+    for (const env of [{}, { TP_UI_FORCE: 'rich' }]) {
+      const r = uiSh('set -e; ui_init; ui_total 2; ui_step Unpacking; ui_run sh -c "echo disk full; exit 2"; false; echo not-reached', env);
+      r.err = r.err.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''); // colours in rich mode
+      assert.equal(r.status, 2, 'the failing command (ui_run, exit 2) ends the script');
+      assert.ok(!r.out.includes('not-reached'));
+      assert.match(r.err, /tracepoint install stopped: the step "Unpacking" failed \(exit 2\)/);
+      assert.match(r.err, /disk full/, 'the log tail');
+      assert.ok(r.err.includes('install-'), 'the log path');
+    }
+  });
+
+  it('plain failure output has no escape codes at all', () => {
+    const r = uiSh('ui_init; ui_step A; ui_fail boom');
+    assert.ok(!r.err.includes(ESC) && !r.out.includes(ESC));
+  });
+
+  it('password keys: control keys and arrow keys are not part of the password; Backspace and Ctrl+U edit', () => {
+    const f = path.join(dir, 'keys.txt');
+    // a, b, ←(ESC [ D), c, Ctrl+D, Backspace, d, Ctrl+W, ž, Enter
+    fs.writeFileSync(f, Buffer.concat([Buffer.from('ab\x1b[Dc\x04\x7fd\x17ž\n'), Buffer.from('xy\x15pq\n')]));
+    const r = uiSh(`exec 3<"${unix(f)}"; ui_init; v=$(ui_secret_keys); w=$(ui_secret_keys); printf '[%s][%s]' "$v" "$w"`, { TP_TTY_OUT: '/dev/null', LC_ALL: 'C.UTF-8' });
+    assert.equal(r.out.trim(), '[abdž][pq]');
+  });
 });

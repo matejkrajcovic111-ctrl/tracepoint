@@ -35,8 +35,13 @@ ui_init() {
   else
     U_B="" U_D="" U_0="" U_RED="" U_GRN="" U_YEL="" U_ACC="" U_ACC2="" U_TRUE=0
   fi
-  trap 'ui_cleanup' EXIT
+  trap 'ui_exit "$?"' EXIT
   trap 'ui_cleanup; exit 130' INT TERM
+}
+
+ui_exit() { # status: on the way out; a step that a failing command ended (set -e, no die) still says so
+  if [ "$1" != 0 ] && [ -n "$UI_NAME" ]; then ui_fail "the step \"$UI_NAME\" failed (exit $1)"; fi
+  ui_cleanup
 }
 
 ui_rgb() { # r g b: the foreground escape, truecolor when the terminal has it, else the nearest of the 256 colours
@@ -154,7 +159,7 @@ ui_fail() { # message: the running step failed; the end of the log follows (the 
     printf '\n  %sThe last lines of the install log (%s):%s\n' "$U_D" "$UI_LOG" "$U_0" >&2
     tail -n 21 "$UI_LOG" | head -n 20 | sed "s/^/    /" >&2
   fi
-  printf '\033[?25h' >&2
+  [ "$UI_RICH" != 1 ] || printf '\033[?25h' >&2
 }
 
 ui_pause() { ui_spin_stop; printf '%s' "$([ "$UI_RICH" = 1 ] && printf '\033[?25h')"; }
@@ -252,18 +257,28 @@ ui_secret() { # prompt: reads one line from fd 3 without showing it (• per cha
   # Echo off before the prompt shows: typing (or a paste) that comes at once is never shown.
   stty -echo <&3 2>/dev/null || true
   printf '%s: ' "$1" > "$out"
-  if [ "$UI_RICH" = 1 ]; then
-    while IFS= read -r -s -n1 -d '' c <&3; do
-      case "$c" in
-        $'\n'|$'\r'|'') break ;;
-        $'\177'|$'\b') if [ -n "$v" ]; then v=${v%?}; printf '\b \b' > "$out"; fi ;;
-        *) v+=$c; printf '%s•%s' "$U_ACC" "$U_0" > "$out" ;;
-      esac
-    done
-  else
-    IFS= read -r -s v <&3 || true
-  fi
+  if [ "$UI_RICH" = 1 ]; then v=$(ui_secret_keys); else IFS= read -r -s v <&3 || true; fi
   stty echo <&3 2>/dev/null || true
   printf '\n' > "$out"
+  printf '%s\n' "$v"
+}
+
+ui_secret_keys() { # reads a password key by key from fd 3 (• per character on the terminal); prints it
+  # Only printable characters count: Backspace removes one, Ctrl+U all; arrow keys and other control keys are
+  # left out, so the password is one that can be typed again in the browser.
+  local out=${TP_TTY_OUT:-/dev/tty} v="" c n
+  while IFS= read -r -s -n1 -d '' c <&3; do
+    case "$c" in
+      $'\n'|$'\r'|'') break ;;
+      $'\177'|$'\b') if [ -n "$v" ]; then v=${v%?}; printf '\b \b' > "$out"; fi ;;
+      $'\025') while [ -n "$v" ]; do v=${v%?}; printf '\b \b' > "$out"; done ;;
+      $'\033') # an escape sequence (arrow keys: ESC [ A): skip it whole
+        if IFS= read -r -s -n1 -d '' -t 0.05 c <&3 && { [ "$c" = '[' ] || [ "$c" = O ]; }; then
+          while IFS= read -r -s -n1 -d '' -t 0.05 n <&3; do case "$n" in [@-~]) break ;; esac; done
+        fi ;;
+      [[:cntrl:]]) ;;
+      *) v+=$c; printf '%s•%s' "$U_ACC" "$U_0" > "$out" ;;
+    esac
+  done
   printf '%s\n' "$v"
 }
