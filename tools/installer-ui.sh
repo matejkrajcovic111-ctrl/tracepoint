@@ -90,7 +90,7 @@ ui_spin_stop() { # stops the spinner and clears its two lines; the cursor stays 
 }
 
 ui_step() { # name: ends the running step and starts this one
-  [ -z "$UI_NAME" ] || ui_done
+  [ -z "$UI_NAME" ] || ui_done ""
   UI_N=$((UI_N + 1))
   UI_NAME=$1
   UI_T0=$(date +%s)
