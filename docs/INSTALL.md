@@ -50,22 +50,29 @@ Without a terminal (e.g. run by a script) or with `TP_ASK=0` nothing is asked: t
 AI. An option given (below) is not asked either. Updates ask nothing and keep the answers. To read the script first, download it and run it with `sudo bash get.sh`. Installing from your own copy
 works too: `git clone` the repository and run `sudo bash tracepoint/install.sh`.
 
-At the end it prints:
+In a terminal it shows each step with its time and a progress bar; what the commands themselves print goes to
+`/var/log/tracepoint-install.log` (the end of it is shown when a step fails). `TP_PLAIN=1` or `NO_COLOR=1` gives
+plain text, as does running it without a terminal.
+
+At the end of a new installation it asks for the **master account**: user name, name and password (typed twice,
+not shown). Then it prints:
 
 ```
-tracepoint is installed and running.
-
-  Open:      http://192.168.1.20:3400/
-             HTTPS with this server's own certificate: the address above goes on to https://192.168.1.20:3400/.
-             Each computer trusts the certificate once: open the address and follow the steps shown there.
-             No account yet: open it and create the master account with this setup code:
-             K7Q2-X9PM
-  Settings:  /etc/tracepoint/tracepoint.env
+tracepoint 1.3.0 is running
+  Open        http://192.168.1.20:3400/
+              HTTPS with this server's own certificate: it goes on to https://192.168.1.20:3400/.
+              Each computer trusts the certificate once: open the address and follow the steps.
+  Sign in as  admin
+  Settings    /etc/tracepoint/tracepoint.env
   …
 ```
 
-Open the address, enter the setup code and create the master account. The master then creates the
-other accounts in the app. Each computer first trusts the server's certificate once (see *HTTPS* below).
+Open the address and sign in. The master then creates the other accounts in the app. Each computer first trusts
+the server's certificate once (see *HTTPS* below).
+
+Without a terminal, with `TP_ASK=0`, or when you skip the question with Ctrl+C, no account is made: the summary shows
+a one-time **setup code** instead (also in `setup-code.txt` in the data folder). Open the address, enter the code
+and create the master account there. Either way nobody else on the network can make the first account.
 
 ### Options
 
@@ -78,7 +85,8 @@ Put them in front of `bash`, e.g. `curl -fsSL … | sudo TP_PORT=8080 bash` (or 
 | `TP_DATA` | `/var/lib/tracepoint` | Data: database, scans, uploads, bin |
 | `TP_IMPORT_FROM` | – | Data folder of an existing tracepoint to bring along (see *Moving an existing installation*) |
 | `TP_CLASSIFY` | asked (off) | `1` = the AI classification on this server, as the service `tracepoint-classify` (needs the NVIDIA card above; PyTorch, the model, about 6 GB); `0` = not here, removing it if it was. An update without it keeps it |
-| `TP_ASK` | – | `0` = ask nothing; `1` = ask the cadastre and AI questions again on an update |
+| `TP_ASK` | – | `0` = ask nothing (no master account either: a setup code instead); `1` = ask the cadastre and AI questions again on an update |
+| `TP_PLAIN` | – | `1` = plain text instead of the logo, spinner and progress bar (also `NO_COLOR`) |
 | `TP_CONVERTER_URL` | the release | Where to download the converter from (a copy of the release file, e.g. on a server without GitHub access; the checksum is still checked) |
 | `TP_HTTPS` | `1` | `1` = HTTPS with the server's own certificate (see *HTTPS*); `0` = plain http. An update without it keeps the setting |
 | `TP_PARCELS_WFS` | asked (off) | The cadastre parcels layer (Display → Parcels C-KN): the cadastre's WFS address; answering yes to the question uses ÚGKK SR's `https://inspirews.skgeodesy.sk/geoserver/cp/ows`. Empty switches it off; an update without it keeps the setting |
@@ -208,7 +216,8 @@ journalctl -u tracepoint -n 100        # server messages
 journalctl -u tracepoint -f            # follow live
 ```
 
-Each scan's conversion log is in the app: Project panel, click the scan.
+Each scan's conversion log is in the app: Project panel, click the scan. The installer's and updater's own log is
+`/var/log/tracepoint-install.log`.
 
 | Problem | Look at |
 |---|---|

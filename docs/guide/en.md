@@ -14,8 +14,8 @@ menu, or the sign-in window); Slovak names are given in brackets where it helps.
   cloud inside the area and the drawing in and around it. Workers have no whole-project view, no Project panel and no Work
   areas panel.
 
-The first master account is made with the setup code the installer prints (also in `setup-code.txt` in the data
-folder). After that a master adds people under **Users** (Používatelia) on the projects page: user name, name,
+The first master account is made by the installer, which asks for its user name and password (when it ran without
+a terminal: with the setup code it printed, also in `setup-code.txt` in the data folder). After that a master adds people under **Users** (Používatelia) on the projects page: user name, name,
 password and role; there a master can also rename an account, set a new password, change the role or switch an
 account off (Active). Anyone changes their own password in **Project → Change password…**.
 

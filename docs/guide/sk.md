@@ -12,8 +12,8 @@ Zobrazenie alebo prihlasovacie okno). Inštalácia servera: `docs/INSTALL.md` (a
 - **Pracovník**: vidí len projekty, do ktorých je pridaný, a pracuje len vo svojich pracovných oblastiach: vidí ich
   mračno a kresbu v nich a okolo nich. Nemá pohľad na celý projekt, panel Projekt ani panel Pracovné oblasti.
 
-Prvý hlavný účet sa vytvorí s inštalačným kódom, ktorý vypíše inštalátor (je aj v `setup-code.txt` v dátovom
-priečinku). Potom hlavný používateľ pridáva ľudí v časti **Používatelia** na stránke projektov: používateľské meno,
+Prvý hlavný účet vytvorí inštalátor, ktorý sa spýta na jeho používateľské meno a heslo (ak bežal bez terminálu: s
+inštalačným kódom, ktorý vypísal; je aj v `setup-code.txt` v dátovom priečinku). Potom hlavný používateľ pridáva ľudí v časti **Používatelia** na stránke projektov: používateľské meno,
 meno, heslo a rola; tam vie účet aj premenovať, nastaviť nové heslo, zmeniť rolu alebo účet vypnúť (Aktívny). Vlastné
 heslo si každý zmení v **Projekt → Zmeniť heslo…**.
 

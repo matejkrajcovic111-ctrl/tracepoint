@@ -68,7 +68,8 @@ docs/                 this file, DECISIONS, INSTALL, DEVELOPMENT; guide/ (the in
 tools/
   classify/           the optional AI classification service (Python, own README)
   build-guide.mjs, precompress.mjs, extract-dockview-css.mjs, make-dxf-template.py    build helpers
-  reset-password.mjs, relocate-data.mjs, tls-renew.sh, las2laz.py                     server tools
+  reset-password.mjs, create-master.mjs, relocate-data.mjs, tls-renew.sh, las2laz.py  server tools
+  installer-ui.sh     how install.sh and get.sh draw: logo, steps, spinner, progress bar, install log
   dev-restart.sh      development only: restart a background instance
 install.sh            installs or updates a server (docs/INSTALL.md)
 get.sh                one-line install and `tracepoint-update`: fetches a release, runs install.sh
@@ -96,8 +97,10 @@ S-JTSK keep millimetre precision in 32-bit GPU buffers.
 
 ## Accounts and access
 
-- Roles: **master** and **worker**. The first master is created with the one-time **setup code** printed at start
-  (and stored in `setup-code.txt` until used), so nobody else on the network can claim the server first.
+- Roles: **master** and **worker**. The installer asks for the first master in the terminal and makes it
+  (`tools/create-master.mjs`, `auth.createFirstMaster`). Without a terminal the first master is created in the
+  browser with the one-time **setup code** printed at start (and stored in `setup-code.txt` until used). Either
+  way nobody else on the network can claim the server first.
 - Passwords: scrypt (N = 2^15). Sessions: 32 random bytes in an HttpOnly, SameSite=Lax cookie (`tp_session`); only
   the SHA-256 of the token is stored. Changing a password, the role or deactivating a user ends their sessions and
   closes their live connection.

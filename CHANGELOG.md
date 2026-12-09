@@ -3,6 +3,18 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
+## 1.3.0 · 2026-12-09
+
+### Installer
+
+- **No setup code any more**: a new installation asks for the master account (user name, name, password typed
+  twice and not shown) and makes it, so the browser opens straight to the sign-in. Without a terminal, with
+  `TP_ASK=0` or when skipped with Ctrl+C, the setup code is shown as before.
+- **A new look** for installing and updating (`tracepoint-update`): an animated logo, every step with a ✔ and its
+  time, a spinner and timer on the running step, a progress bar, and a summary card at the end; an update shows the
+  versions it goes from and to. What the commands print goes to `/var/log/tracepoint-install.log`, and its last lines
+  are shown when a step fails. `TP_PLAIN=1` or `NO_COLOR` gives plain text, as does running without a terminal.
+
 ## 1.2.0 · 2026-12-08
 
 ### Interface
