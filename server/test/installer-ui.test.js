@@ -126,4 +126,20 @@ describe('installer UI', () => {
     const r = uiSh(`exec 3</dev/null; ui_init; v=$(ui_secret "Password"); printf '[%s]' "$v"`, { TP_TTY_OUT: '/dev/null' });
     assert.equal(r.out.trim(), '[]');
   });
+  it('ui_note: a plain information line', () => {
+    assert.equal(uiSh('ui_init; ui_note "AI classification: not offered"').out.trim(), 'AI classification: not offered');
+  });
+
+  it('ui_warn while paused does not start the spinner again', () => {
+    const r = uiSh('ui_init; ui_total 1; ui_step A; ui_pause; ui_warn "x"; echo "pid=[$UI_SPIN_PID]"', { TP_UI_FORCE: 'rich' });
+    assert.match(r.out, /pid=\[\]/);
+  });
+
+  it('works before ui_init (an early stop): plain, nothing logged', () => {
+    const r = uiSh('ui_warn "early"; ui_fail "stopped early"; echo done');
+    assert.match(r.err, /Note: early/);
+    assert.match(r.err, /tracepoint install stopped: stopped early/);
+    assert.ok(!r.err.includes('install log'), 'no log yet');
+    assert.match(r.out, /done/);
+  });
 });

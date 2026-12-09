@@ -7,6 +7,9 @@
 #
 # On a new installation it asks a few questions (port, cadastre parcels, AI classification) when it runs in a
 # terminal; Enter takes the answer in brackets. Without a terminal, or with TP_ASK=0, it takes those answers itself.
+# At the end of a new installation it asks for the master account (without a terminal: a setup code instead).
+# In a terminal it draws a logo, the steps with their times and a progress bar (tools/installer-ui.sh); the output
+# of the commands goes to /var/log/tracepoint-install.log. TP_PLAIN=1 or NO_COLOR: plain text.
 # To update: `git pull` in that copy and run the same command. Settings and data are kept; nothing is asked.
 # Options (environment variables, e.g. `sudo TP_PORT=8080 bash install.sh`); a given option is not asked:
 #   TP_PORT         port of the web app, used only when first installed (3400, or the next free one)
@@ -73,10 +76,12 @@ TLS_UNIT=/etc/systemd/system/tracepoint-tls.service
 TLS_TIMER=/etc/systemd/system/tracepoint-tls.timer
 CLASSIFY_UNIT=/etc/systemd/system/tracepoint-classify.service
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=tools/installer-ui.sh
+. "$SRC/tools/installer-ui.sh"
 
-say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-warn() { printf '\033[33mNote: %s\033[0m\n' "$*" >&2; }
-die() { printf '\n\033[31mtracepoint install stopped: %s\033[0m\n' "$*" >&2; exit 1; }
+say() { ui_step "$*"; }   # a step of the installation (tools/installer-ui.sh draws it)
+warn() { ui_warn "$*"; }
+die() { ui_fail "$*"; exit 1; }
 # The code, Node.js and the converter belong to root (read-only for the service); the service user owns only
 # its data. Root never writes into the data folder itself, so a link planted there can't make root overwrite
 # a system file.
@@ -110,6 +115,49 @@ ask_yes() { # question default(y|n): yes or no; true for yes
     can_ask || return 1
     warn "answer y or n."
   done
+}
+ask_secret() { # question: a password, not shown while typed (empty without a terminal)
+  can_ask || { printf '\n'; return 0; }
+  ui_secret "$1"
+}
+
+# ---------------------------------------------------------------- the master account
+# Made here, after asking, so the browser opens straight to the sign-in: no setup code, and nobody else on the
+# network can make the first account before the person who installed it.
+create_master() { # stdin: user name, name, password (one per line); exit 0 made, 2 refused, 3 an account exists
+  as_user env TP_HOME="$TP_DATA" "$TP_PREFIX/node/bin/node" "$APP/tools/create-master.mjs"
+}
+ask_account() { # asks for the first master account and makes it: true (MASTER_USER set) when made
+  can_ask || return 1
+  local user name pw pw2 msg rc tries=0 out=${TP_TTY_OUT:-/dev/tty}
+  UI_SKIP=0
+  # Ctrl+C here skips the account (the setup code is shown instead) rather than stopping a finished installation.
+  trap 'UI_SKIP=1; if [ -t 3 ]; then { stty echo <&3; } 2>/dev/null || true; fi' INT
+  ui_pause
+  printf '\n  %sYour master account%s %s(it manages projects and people; more accounts are made in the app)%s\n' \
+    "$U_B" "$U_0" "$U_D" "$U_0" > "$out"
+  while [ "$tries" -lt 5 ]; do
+    user=$(ask "  User name" admin) && [ "$UI_SKIP" = 0 ] || break
+    name=$(ask "  Name" "$user") && [ "$UI_SKIP" = 0 ] || break
+    while :; do
+      pw=$(ask_secret "  Password (at least 10 characters)") && [ "$UI_SKIP" = 0 ] || break 2
+      pw2=$(ask_secret "  Again") && [ "$UI_SKIP" = 0 ] || break 2
+      [ "$pw" != "$pw2" ] || break
+      warn "the passwords differ."
+    done
+    tries=$((tries + 1))
+    rc=0
+    msg=$(printf '%s\n%s\n%s\n' "$user" "$name" "$pw" | create_master 2>&1) || rc=$?
+    case $rc in
+      0) MASTER_USER=$user; break ;;
+      2) warn "${msg:-the account was refused.}" ;;
+      3) break ;;
+      *) warn "the account could not be made: $msg"; break ;;
+    esac
+  done
+  pw="" pw2=""
+  trap 'ui_cleanup; exit 130' INT TERM
+  [ -n "${MASTER_USER:-}" ]
 }
 
 # ---------------------------------------------------------------- the system
@@ -214,6 +262,9 @@ nologin_shell() {
   local s
   for s in /usr/sbin/nologin /sbin/nologin /usr/bin/nologin; do [ -x "$s" ] && { printf '%s\n' "$s"; return 0; }; done
   printf '/bin/false\n'
+}
+app_version() { # dir: the version in its package.json
+  sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$1/package.json" 2>/dev/null | head -n1
 }
 host_name() { local h; h=$(hostname -s 2>/dev/null || uname -n); printf '%s\n' "${h%%.*}"; }
 host_addrs() { # the server's own addresses (IPv4 and IPv6, no loopback), space-separated
@@ -322,7 +373,10 @@ case "$TP_PORT" in ''|*[!0-9]*) die "TP_PORT must be a number." ;; esac
 case "$TP_PREFIX$TP_DATA" in *' '*) die "TP_PREFIX and TP_DATA must not contain spaces." ;; esac
 [ "${TP_PREFIX#/}" != "$TP_PREFIX" ] && [ "${TP_DATA#/}" != "$TP_DATA" ] || die "TP_PREFIX and TP_DATA must be absolute paths."
 case "${TP_CLASSIFY:-}" in ''|0|1) ;; *) die "TP_CLASSIFY must be 1 or 0." ;; esac
-say "tracepoint installer on $os_name"
+ui_init
+mem_gb=$(awk '/^MemTotal:/ { printf "%d", $2 / 1048576 + 0.5 }' /proc/meminfo)
+ui_logo "installer · $os_name · $(nproc) cores · ${mem_gb} GB"
+MASTER_USER=""
 
 first=no; [ -f "$ENV_FILE" ] || first=yes
 can_ask || true
@@ -368,7 +422,7 @@ elif [ "$asking" = yes ]; then
     def=n; [ "$classify_was" = 1 ] && def=y
     if ask_yes "Install the AI classification on this server (NVIDIA card found; about 6 GB to download)?" "$def"; then classify_on=1; else classify_on=0; fi
   else
-    [ "$classify_was" = 1 ] || say "AI classification: not offered ($why). It can run on another computer instead: docs/INSTALL.md."
+    [ "$classify_was" = 1 ] || ui_note "AI classification: not offered ($why). It can run on another computer instead: docs/INSTALL.md."
   fi
 fi
 if [ "$classify_on" = 1 ] && [ "$classify_was" != 1 ] && port_used "$CLASSIFY_PORT"; then
@@ -392,28 +446,36 @@ fi
 export LC_ALL=C.UTF-8
 pm=$(pkg_manager)
 need=$(missing_packages "${pm:-none}")
+# The steps this run does, for the progress bar: user, Node.js, converter, uv, Python, build, settings, stop,
+# start, and those only some runs have.
+steps=9
+[ -z "$need" ] || steps=$((steps + 1))
+[ "$classify_on" != 1 ] || steps=$((steps + 1))
+{ [ -n "$TP_IMPORT_FROM" ] && data_is_empty; } && steps=$((steps + 1))
+{ [ "$first" = yes ] && can_ask; } && steps=$((steps + 1))
+ui_total "$steps"
 if [ -n "$need" ]; then
   [ -n "$pm" ] || die "missing programs and no known package manager (apt, dnf, yum, zypper, pacman): install $need."
-  say "Installing system packages: $need"
+  say "System packages: $need"
   # shellcheck disable=SC2086
-  install_packages "$pm" $need || die "installing $need with $pm failed."
+  ui_run install_packages "$pm" $need || die "installing $need with $pm failed."
 fi
 
-say "Creating the $SVC_USER user"
+say "The $SVC_USER service user"
 id "$SVC_USER" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$TP_DATA" --no-create-home --shell "$(nologin_shell)" "$SVC_USER"
 install -d -o root -g root -m 755 "$TP_PREFIX"
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 750 "$TP_DATA"
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"; ui_cleanup' EXIT
 fetch() { # url sha256 output
-  curl -fsSL --retry 3 -o "$3" "$1" || die "download failed: $1"
-  echo "$2  $3" | sha256sum -c --quiet - || die "checksum mismatch for $1"
+  ui_run curl -fsSL --retry 3 -o "$3" "$1" || die "download failed: $1"
+  ui_run sh -c 'echo "$1  $2" | sha256sum -c --quiet -' sh "$2" "$3" || die "checksum mismatch for $1"
 }
 
 node_dir=$TP_PREFIX/node-$NODE_VERSION-linux-x64
-if [ ! -x "$node_dir/bin/node" ]; then
-  say "Installing Node.js $NODE_VERSION"
+say "Node.js $NODE_VERSION"
+if [ -x "$node_dir/bin/node" ]; then ui_done "already there"; else
   fetch "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-linux-x64.tar.xz" "$NODE_SHA256" "$tmp/node.tar.xz"
   tar -xJf "$tmp/node.tar.xz" -C "$TP_PREFIX"
   chown -R root:root "$node_dir"
@@ -421,8 +483,8 @@ fi
 ln -sfn "$node_dir" "$TP_PREFIX/node"
 
 pc_dir=$TP_PREFIX/potreeconverter
-if [ "$(cat "$pc_dir/.version" 2>/dev/null)" != "$PC_BUILD" ]; then
-  say "Installing PotreeConverter $PC_BUILD"
+say "PotreeConverter $PC_BUILD"
+if [ "$(cat "$pc_dir/.version" 2>/dev/null)" = "$PC_BUILD" ]; then ui_done "already there"; else
   fetch "$PC_URL" "$PC_SHA256" "$tmp/pc.tar.xz"
   mkdir -p "$tmp/pc"
   tar -xJf "$tmp/pc.tar.xz" -C "$tmp/pc"
@@ -435,8 +497,8 @@ fi
 
 # uv: a Python of its own and pinned packages, the same on every system.
 uv=$TP_PREFIX/uv/uv
-if [ "$("$uv" --version 2>/dev/null | awk '{ print $2 }')" != "$UV_VERSION" ]; then
-  say "Installing uv $UV_VERSION (Python packages)"
+say "uv $UV_VERSION (Python packages)"
+if [ "$("$uv" --version 2>/dev/null | awk '{ print $2 }')" = "$UV_VERSION" ]; then ui_done "already there"; else
   fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-musl.tar.gz" "$UV_SHA256" "$tmp/uv.tgz"
   mkdir -p "$tmp/uv"
   tar -xzf "$tmp/uv.tgz" -C "$tmp/uv"
@@ -450,11 +512,11 @@ export UV_PYTHON_INSTALL_DIR=$TP_PREFIX/python-dist UV_CACHE_DIR=$TP_PREFIX/uv/c
 # Python for the LAZ point cloud export (laspy with lazrs) and the point normals (scipy), pinned.
 py_dir=$TP_PREFIX/python
 py_want="python $PY_VERSION laspy+lazrs $LAZ_PY_VERSION scipy $SCIPY_VERSION"
-if [ "$(cat "$py_dir/.version" 2>/dev/null)" != "$py_want" ]; then
-  say "Installing Python $PY_VERSION with laspy, lazrs and scipy (LAZ export, shading)"
+say "Python $PY_VERSION with laspy, lazrs and scipy"
+if [ "$(cat "$py_dir/.version" 2>/dev/null)" = "$py_want" ]; then ui_done "already there"; else
   rm -rf "$py_dir"
-  "$uv" venv -q --python "$PY_VERSION" "$py_dir" || die "installing Python $PY_VERSION failed"
-  "$uv" pip install -q --python "$py_dir/bin/python" "laspy==${LAZ_PY_VERSION%%+*}" "lazrs==${LAZ_PY_VERSION##*+}" "scipy==$SCIPY_VERSION" ||
+  ui_run "$uv" venv -q --python "$PY_VERSION" "$py_dir" || die "installing Python $PY_VERSION failed"
+  ui_run "$uv" pip install -q --python "$py_dir/bin/python" "laspy==${LAZ_PY_VERSION%%+*}" "lazrs==${LAZ_PY_VERSION##*+}" "scipy==$SCIPY_VERSION" ||
     die "installing laspy, lazrs and scipy failed"
   echo "$py_want" > "$py_dir/.version"
 fi
@@ -463,13 +525,13 @@ fi
 ai_dir=$TP_PREFIX/classify
 if [ "$classify_on" = 1 ]; then
   ai_want="python $CLASSIFY_PY_VERSION $CLASSIFY_PACKAGES"
-  if [ "$(cat "$ai_dir/.version" 2>/dev/null)" != "$ai_want" ]; then
-    say "Installing the AI classification (PyTorch with CUDA, about 6 GB; this takes a while)"
+  say "AI classification (PyTorch with CUDA, about 6 GB; this takes a while)"
+  if [ "$(cat "$ai_dir/.version" 2>/dev/null)" = "$ai_want" ]; then ui_done "already there"; else
     rm -rf "$ai_dir"
     install -d -m 755 "$ai_dir" "$ai_dir/models"
-    "$uv" venv -q --python "$CLASSIFY_PY_VERSION" "$ai_dir/venv" || die "installing Python $CLASSIFY_PY_VERSION failed"
+    ui_run "$uv" venv -q --python "$CLASSIFY_PY_VERSION" "$ai_dir/venv" || die "installing Python $CLASSIFY_PY_VERSION failed"
     # shellcheck disable=SC2086
-    "$uv" pip install -q --python "$ai_dir/venv/bin/python" --index-url "$CLASSIFY_TORCH_INDEX" \
+    ui_run "$uv" pip install -q --python "$ai_dir/venv/bin/python" --index-url "$CLASSIFY_TORCH_INDEX" \
       --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match $CLASSIFY_PACKAGES ||
       die "installing PyTorch and the classification packages failed"
     fetch "$CLASSIFY_WEIGHTS_URL" "$CLASSIFY_WEIGHTS_SHA256" "$ai_dir/models/ptv3_mls_threesource.pth"
@@ -487,19 +549,21 @@ say "Building tracepoint"
 new=$TP_PREFIX/app.new
 rm -rf "$new"
 mkdir -p "$new"
-tar -C "$SRC" --exclude=./node_modules --exclude=./dist --exclude=./data --exclude=./.git -cf - . | tar -C "$new" -xf -
+tar -C "$SRC" --exclude=./node_modules --exclude=./dist --exclude=./data --exclude=./.git --exclude=./.superpowers -cf - . | tar -C "$new" -xf -
 (
+  set -e
   cd "$new"
   export PATH="$TP_PREFIX/node/bin:$PATH" npm_config_update_notifier=false
-  npm ci --no-audit --no-fund --loglevel=error >/dev/null
-  npm run -s build >/dev/null 2>&1 || npm run -s build
-  npm prune --omit=dev --no-audit --no-fund --loglevel=error >/dev/null
-) || die "the build failed; the installed version (if any) is unchanged."
+  npm ci --no-audit --no-fund --loglevel=error
+  npm run -s build
+  npm prune --omit=dev --no-audit --no-fund --loglevel=error
+) >> "$UI_LOG" 2>&1 </dev/null || die "the build failed; the installed version (if any) is unchanged."
 [ -f "$new/dist/index.html" ] || die "the build made no dist/index.html; the installed version (if any) is unchanged."
 chown -R root:root "$new"
 chmod -R go-w "$new"
 
 # ---------------------------------------------------------------- 4. settings, data, service
+say "Settings and HTTPS"
 mkdir -p "$ENV_DIR"
 if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<EOF
@@ -532,7 +596,8 @@ if [ "$PARCELS_GIVEN" = yes ]; then
   case "$TP_PARCELS_WFS" in ''|http://*|https://*) ;; *) die "TP_PARCELS_WFS must be an http(s) address or empty." ;; esac
   set_env "$ENV_FILE" TP_PARCELS_WFS "$TP_PARCELS_WFS"
 fi
-if [ -n "$(env_value "$ENV_FILE" TP_PARCELS_WFS)" ]; then say "Cadastre parcels: on"; else say "Cadastre parcels: off"; fi
+settings_note="cadastre off"
+[ -z "$(env_value "$ENV_FILE" TP_PARCELS_WFS)" ] || settings_note="cadastre on"
 set_env "$ENV_FILE" TP_CLASSIFY_LOCAL "$classify_on"
 # HTTPS with this server's own certificate (TP_HTTPS; on unless the settings file or the option says 0).
 https_on=${TP_HTTPS:-}
@@ -543,17 +608,18 @@ set_env "$ENV_FILE" TP_HTTPS "$https_on"
 if [ "$https_on" = 1 ]; then
   command -v openssl >/dev/null || die "openssl is missing (install it), or install with TP_HTTPS=0."
   case "$(make_tls "$TLS_DIR" "$(tls_names)" "$SVC_USER")" in
-    new) say "HTTPS: new server certificate for $(tls_names)" ;;
-    *) say "HTTPS: on" ;;
+    new) settings_note="$settings_note · HTTPS, new certificate" ;;
+    *) settings_note="$settings_note · HTTPS" ;;
   esac
   set_env "$ENV_FILE" TP_TLS_CERT "$TLS_DIR/server.crt"
   set_env "$ENV_FILE" TP_TLS_KEY "$TLS_DIR/server.key"
   set_env "$ENV_FILE" TP_TLS_CA "$TLS_DIR/ca.crt"
 else
   for k in TP_TLS_CERT TP_TLS_KEY TP_TLS_CA; do unset_env "$ENV_FILE" "$k"; done
-  say "HTTPS: off (plain http)"
+  settings_note="$settings_note · plain http"
 fi
 chmod 644 "$ENV_FILE"
+ui_done "$settings_note"
 
 say "Stopping tracepoint for the switch"
 systemctl stop tracepoint 2>/dev/null || true
@@ -561,10 +627,11 @@ systemctl stop tracepoint 2>/dev/null || true
 if [ -n "$TP_IMPORT_FROM" ] && data_is_empty; then
   say "Copying the data from $TP_IMPORT_FROM (this can take a while for large scans)"
   # Read as root, written as the service user: tar keeps the folder structure, the new owner is the service user.
-  tar -C "$TP_IMPORT_FROM" --exclude=./server.pid --exclude=./server.log -cf - . | as_user tar -C "$TP_DATA" -xf -
-  as_user node "$new/tools/relocate-data.mjs" "$(cd "$TP_IMPORT_FROM" && pwd -P)" "$TP_DATA"
+  tar -C "$TP_IMPORT_FROM" --exclude=./server.pid --exclude=./server.log -cf - . 2>> "$UI_LOG" | as_user tar -C "$TP_DATA" -xf - 2>> "$UI_LOG"
+  ui_run as_user node "$new/tools/relocate-data.mjs" "$(cd "$TP_IMPORT_FROM" && pwd -P)" "$TP_DATA"
 fi
 
+say "Starting tracepoint"
 rm -rf "$APP.old"
 [ ! -e "$APP" ] || mv "$APP" "$APP.old"
 mv "$new" "$APP"
@@ -667,7 +734,7 @@ UMask=0027
 WantedBy=multi-user.target
 EOF
 elif [ -f "$CLASSIFY_UNIT" ]; then
-  say "Removing the AI classification from this server"
+  ui_note "Removing the AI classification from this server"
   systemctl disable -q --now tracepoint-classify 2>/dev/null || true
   rm -f "$CLASSIFY_UNIT"
   rm -rf "$ai_dir"
@@ -679,7 +746,6 @@ systemctl enable -q --now tracepoint-tls.timer
 if [ "$classify_on" = 1 ]; then systemctl enable -q tracepoint-classify; systemctl restart tracepoint-classify; fi
 systemctl restart tracepoint
 
-say "Waiting for tracepoint to answer"
 answers() { # over https (checked against this server's own authority) when on, else http
   if [ "$https_on" = 1 ]; then curl -fs -o /dev/null --cacert "$TLS_DIR/ca.crt" "https://127.0.0.1:$port/login"
   else curl -fs -o /dev/null "http://127.0.0.1:$port/login"; fi
@@ -703,38 +769,33 @@ if [ "$classify_on" = 1 ]; then
   curl -fs -o /dev/null "http://127.0.0.1:$CLASSIFY_PORT/health" || warn "the AI classification did not answer yet (journalctl -u tracepoint-classify -n 50)."
 fi
 
+# The master account: asked here on a new installation (the server has no account yet), so no setup code is needed.
+if [ "$first" = yes ] && can_ask && as_user test -e "$TP_DATA/setup-code.txt"; then
+  say "Master account"
+  if ask_account; then ui_done "$MASTER_USER"; else ui_done "not made: the setup code below instead"; fi
+fi
+ui_done
+
 ip=$(host_addrs | awk '{ print $1 }')
 ip=${ip:-this-server}
-cat <<EOF
-
-tracepoint is installed and running.
-
-  Open:      http://$ip:$port/
-EOF
+card=("Open        http://$ip:$port/")
 if [ "$https_on" = 1 ]; then
-  cat <<EOF
-             HTTPS with this server's own certificate: the address above goes on to https://$ip:$port/.
-             Each computer trusts the certificate once: open the address and follow the steps shown there.
-EOF
+  card+=("            HTTPS with this server's own certificate: it goes on to https://$ip:$port/."
+    "            Each computer trusts the certificate once: open the address and follow the steps.")
 fi
-if as_user test -e "$TP_DATA/setup-code.txt"; then
-  cat <<EOF
-             No account yet: open it and create the master account with this setup code:
-             $(as_user cat "$TP_DATA/setup-code.txt")
-EOF
+if [ -n "$MASTER_USER" ]; then
+  card+=("Sign in as  $MASTER_USER")
+elif as_user test -e "$TP_DATA/setup-code.txt"; then
+  card+=("Setup code  $(as_user cat "$TP_DATA/setup-code.txt")"
+    "            No account yet: open the address and create the master account with this code.")
 fi
 parcels_state=off; [ -n "$(env_value "$ENV_FILE" TP_PARCELS_WFS)" ] && parcels_state=on
 ai_state="not on this server (it can run on a computer with a graphics card: docs/INSTALL.md)"
 [ "$classify_on" = 1 ] && ai_state="on this server (tracepoint-classify)"
-cat <<EOF
-  Cadastre:  $parcels_state
-  AI:        $ai_state
-  Settings:  $ENV_FILE
-  Data:      $TP_DATA
-  Logs:      journalctl -u tracepoint
-
-Keep it on your own network or VPN (it is not made for the open internet). Updating, backups: docs/INSTALL.md.
-EOF
+card+=("Cadastre    $parcels_state" "AI          $ai_state" "Settings    $ENV_FILE" "Data        $TP_DATA"
+  "Logs        journalctl -u tracepoint" "Install log $UI_LOG")
+ui_card "tracepoint $(app_version "$APP") is running" "${card[@]}"
+printf '\n  Keep it on your own network or VPN (it is not made for the open internet). Updating, backups: docs/INSTALL.md.\n\n'
 if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1 && ! firewall-cmd -q --query-port="$port/tcp" 2>/dev/null; then
   warn "the firewall (firewalld) is on: let your network in with  sudo firewall-cmd --permanent --add-port=$port/tcp && sudo firewall-cmd --reload"
 elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'Status: active'; then

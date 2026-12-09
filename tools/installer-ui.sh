@@ -13,9 +13,10 @@ UI_TOTAL=0      # the steps this run will do (0 = not known)
 UI_NAME=""      # the running step's name; empty when none runs
 UI_T0=0         # when it started (seconds)
 UI_SPIN_PID=""  # the spinner's process while it runs
-UI_LOG=""
+UI_LOG=/dev/null  # until ui_init
 UI_BAR_W=32
-UI_ECHO_OFF=0  # ui_secret turned the terminal's echo off (on fd 3)
+# Colours (empty until ui_init finds a terminal for them)
+U_B="" U_D="" U_0="" U_RED="" U_GRN="" U_YEL="" U_ACC="" U_ACC2="" U_TRUE=0
 
 ui_init() {
   UI_LOG=${TP_INSTALL_LOG:-/var/log/tracepoint-install.log}
@@ -119,14 +120,23 @@ ui_run() { # command…: runs it with its output in the log; returns its status
 }
 
 ui_warn() { # message: a note above the running step
+  local was=$UI_SPIN_PID
   if [ "$UI_RICH" = 1 ]; then
     ui_spin_stop
     printf '  %s! %s%s\n' "$U_YEL" "$*" "$U_0" >&2
-    ui_spin_start
+    [ -z "$was" ] || ui_spin_start
   else
     printf 'Note: %s\n' "$*" >&2
   fi
   printf 'Note: %s\n' "$*" >> "$UI_LOG"
+}
+
+ui_note() { # message: an information line (dimmed)
+  local was=$UI_SPIN_PID
+  ui_spin_stop
+  if [ "$UI_RICH" = 1 ]; then printf '  %s· %s%s\n' "$U_D" "$*" "$U_0"; else printf '%s\n' "$*"; fi
+  [ -z "$was" ] || ui_spin_start
+  printf '%s\n' "$*" >> "$UI_LOG"
 }
 
 ui_fail() { # message: the running step failed; the end of the log follows (the caller exits)
@@ -140,7 +150,7 @@ ui_fail() { # message: the running step failed; the end of the log follows (the 
     printf '\ntracepoint install stopped: %s\n' "$*" >&2
   fi
   printf 'STOPPED: %s\n' "$*" >> "$UI_LOG"
-  if [ -n "$UI_LOG" ] && [ -s "$UI_LOG" ]; then
+  if [ -f "$UI_LOG" ] && [ -s "$UI_LOG" ]; then
     printf '\n  %sThe last lines of the install log (%s):%s\n' "$U_D" "$UI_LOG" "$U_0" >&2
     tail -n 21 "$UI_LOG" | head -n 20 | sed "s/^/    /" >&2
   fi
@@ -170,7 +180,7 @@ ui_card() { # title line…: the summary in a rounded box (plain: the title and 
 ui_cleanup() { # stops the spinner and gives the terminal back as it was; safe to call again
   ui_spin_stop
   if [ "$UI_RICH" = 1 ]; then printf '\033[?25h'; fi
-  if [ "${UI_ECHO_OFF:-0}" = 1 ]; then { stty echo <&3; } 2>/dev/null || true; UI_ECHO_OFF=0; fi
+  if [ -t 3 ]; then { stty echo <&3; } 2>/dev/null || true; fi
 }
 
 # ---------------------------------------------------------------- the logo
@@ -240,7 +250,6 @@ ui_secret() { # prompt: reads one line from fd 3 without showing it (• per cha
     return 0
   fi
   printf '%s: ' "$1" > "$out"
-  UI_ECHO_OFF=1
   stty -echo <&3 2>/dev/null || true
   if [ "$UI_RICH" = 1 ]; then
     while IFS= read -r -s -n1 -d '' c <&3; do
@@ -254,7 +263,6 @@ ui_secret() { # prompt: reads one line from fd 3 without showing it (• per cha
     IFS= read -r -s v <&3 || true
   fi
   stty echo <&3 2>/dev/null || true
-  UI_ECHO_OFF=0
   printf '\n' > "$out"
   printf '%s\n' "$v"
 }
