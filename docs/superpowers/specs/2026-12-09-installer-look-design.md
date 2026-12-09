@@ -41,7 +41,7 @@ movement while it works.
   user name), password hidden (`read -s`), password again. Typed passwords show `•` per character in rich mode, nothing in
   plain mode.
 - Created by a new `tools/create-master.mjs`, run as the service user (`as_user`) with `TP_HOME`; it reads
-  `{ username, displayName, password }` as JSON on stdin (never in arguments or environment). Exit 0 = created,
+  three lines on stdin: user name, name, password (never in arguments or environment). Exit 0 = created,
   2 = rejected with a message on stderr (the installer shows it and asks again), other = failed.
 - The account logic moves into `server/lib/auth.js` as `createFirstMaster(db, {…}, setupCodeFile)`: same
   validation as `/api/setup` (`validateUsername`, `validatePassword`), insert in one transaction only when there is
