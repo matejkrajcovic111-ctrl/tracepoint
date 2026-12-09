@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org): a new major version may need a step
 by hand when updating, and its notes say which.
 
-## 1.3.0 · 2026-12-09
+## 1.3.0 · 2026-12-10
 
 ### Installer
 
