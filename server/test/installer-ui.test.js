@@ -1,0 +1,99 @@
+// tools/installer-ui.sh: how the installer and the updater draw (steps, spinner, bar, log, failure, card, logo).
+import { after, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const UI = path.resolve(import.meta.dirname, '../../tools/installer-ui.sh').replace(/\\/g, '/');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ui-'));
+const unix = (p) => p.replace(/\\/g, '/');
+let n = 0;
+/** Runs `script` in bash with the UI loaded; stdout is not a terminal (as in CI or a captured install). */
+function uiSh(script, env = {}) {
+  n += 1;
+  const log = path.join(dir, `install-${n}.log`);
+  const r = spawnSync('bash', ['-c', `. "${UI}"\n${script}`], {
+    env: { ...process.env, TP_INSTALL_LOG: unix(log), NO_COLOR: '', TP_PLAIN: '', TP_UI_FORCE: '', TP_UI_LOGO_SHOWN: '', MSYS_NO_PATHCONV: '1', ...env },
+    encoding: 'utf8',
+  });
+  return { out: r.stdout, err: r.stderr, status: r.status, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' };
+}
+const ESC = '\x1b';
+
+describe('installer UI', () => {
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('plain when not a terminal: numbered steps, no escape codes', () => {
+    const r = uiSh('ui_init; ui_total 2; ui_step A; ui_step B; ui_done');
+    assert.equal(r.status, 0, r.err);
+    assert.equal(r.out.trim(), '==> [1/2] A\n==> [2/2] B');
+    assert.ok(!r.out.includes(ESC) && !r.err.includes(ESC));
+  });
+
+  it('NO_COLOR keeps it plain even when rich is possible', () => {
+    const r = uiSh('ui_init; echo "rich=$UI_RICH"', { NO_COLOR: '1' });
+    assert.equal(r.out.trim(), 'rich=0');
+    assert.match(uiSh('ui_init; echo "rich=$UI_RICH"', { TP_UI_FORCE: 'rich' }).out, /^rich=1\n/);
+  });
+
+  it('the log gets a header per run', () => {
+    const r = uiSh('ui_init');
+    assert.match(r.log, /^== tracepoint install \d{4}-\d\d-\d\d \d\d:\d\d:\d\d ==$/m);
+  });
+
+  it('ui_run logs the output and returns the status', () => {
+    const r = uiSh(`ui_init; ui_step A; ui_run sh -c 'echo out-line; echo err-line >&2; exit 3' && echo ok || echo "status=$?"`);
+    assert.match(r.out, /status=3/);
+    assert.ok(!r.out.includes('out-line') && !r.err.includes('err-line'), 'nothing of the command on the screen');
+    assert.match(r.log, /out-line/);
+    assert.match(r.log, /err-line/);
+  });
+
+  it('ui_fail shows the message, the last 20 log lines and the log path', () => {
+    const r = uiSh(`ui_init; ui_total 3; ui_step Download; ui_run sh -c 'i=1; while [ $i -le 30 ]; do echo "line $i"; i=$((i+1)); done'; ui_fail "download failed"`);
+    assert.match(r.err, /download failed/);
+    assert.match(r.err, /line 30/);
+    assert.match(r.err, /line 11\b/);
+    assert.ok(!/line 10\b/.test(r.err), 'only the last 20 lines');
+    assert.ok(r.err.includes('install-'), 'the log path');
+  });
+
+  it('rich mode draws ✔ and leaves no spinner or hidden cursor behind', () => {
+    const r = uiSh('ui_init; ui_total 1; ui_step A; ui_run sleep 0.3; pid=$UI_SPIN_PID; ui_done; ui_cleanup; echo; [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && echo spinner-gone', { TP_UI_FORCE: 'rich' });
+    assert.equal(r.status, 0, r.err);
+    assert.ok(r.out.includes('✔'));
+    assert.ok(r.out.includes(`${ESC}[?25h`), 'cursor shown again');
+    assert.match(r.out, /spinner-gone/);
+  });
+
+  it('a failing step in rich mode stops the spinner and marks ✖', () => {
+    const r = uiSh('ui_init; ui_total 2; ui_step A; pid=$UI_SPIN_PID; ui_fail boom; ! kill -0 "$pid" 2>/dev/null && echo spinner-gone', { TP_UI_FORCE: 'rich' });
+    assert.ok(r.err.includes('✖'));
+    assert.match(r.out, /spinner-gone/);
+  });
+
+  it('a script that exits mid-step cleans up by itself', () => {
+    const r = uiSh('ui_init; ui_step A; echo "$UI_SPIN_PID" > "$TP_INSTALL_LOG.pid"; exit 1', { TP_UI_FORCE: 'rich' });
+    const pid = fs.readFileSync(`${path.join(dir, `install-${n}.log`)}.pid`, 'utf8').trim();
+    assert.equal(r.status, 1);
+    assert.ok(r.out.includes(`${ESC}[?25h`));
+    assert.equal(spawnSync('bash', ['-c', `kill -0 ${pid} 2>/dev/null`]).status, 1, 'spinner stopped');
+  });
+
+  it('ui_card plain: title and indented lines', () => {
+    const r = uiSh('ui_init; ui_card "tracepoint is running" "Open   http://x:3400/" "Data   /var/lib/tracepoint"');
+    assert.equal(r.out.trim(), 'tracepoint is running\n  Open   http://x:3400/\n  Data   /var/lib/tracepoint');
+  });
+
+  it('ui_card rich: a rounded box', () => {
+    const r = uiSh('ui_init; ui_card "Title" "line one"', { TP_UI_FORCE: 'rich' });
+    assert.ok(r.out.includes('╭') && r.out.includes('╯') && r.out.includes('line one'));
+  });
+
+  it('ui_warn plain goes to stderr as a note', () => {
+    const r = uiSh('ui_init; ui_warn "low memory"');
+    assert.equal(r.err.trim(), 'Note: low memory');
+  });
+});
